@@ -130,7 +130,7 @@ enum HeadroomRingPass: Sendable {
 struct HeadroomRings: View {
     let layers: [HeadroomRingLayer]
     let tint: Color
-    var indicatorColor: Color = .primary
+    var indicatorColor: Color = .black
     var profile: HeadroomRingProfile = .standard
     var pass: HeadroomRingPass = .all
 
