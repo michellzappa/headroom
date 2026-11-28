@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.3.8",
-  "published": "2026-11-27T11:43:34Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.3.8/Headroom-macOS.zip",
-  "sha256": "a5488ca97f1c6e290ba38fdfa68b58b80bbefbd3cb855b101a2244d792dd0d7f",
-  "size": 8048181,
+  "version": "2.3.9",
+  "published": "2026-11-28T19:59:46Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.3.9/Headroom-macOS.zip",
+  "sha256": "87cef8e9206e9412afd038791592a03317cfadab161a39edc583253d35674df6",
+  "size": 4811082,
   "min_macos": "14.0",
-  "notes_md": "### Fixed\n\n- **Stop macOS Keychain password prompts for `gemini`.** Removed the direct\n  Keychain secret read added in 2.3.7 for `agy`'s `gemini` / `antigravity`\n  item, because macOS's legacy login Keychain still pops an ACL password dialog\n  for third-party processes whenever `agy` writes or refreshes that item."
+  "notes_md": "### Added\n\n- **Peer-Mac Antigravity quota fallback.** When Antigravity Desktop is closed\n  on one Mac, Headroom now falls back to a fresh Antigravity reading synced\n  from another Mac over iCloud (with reset countdowns adjusted for elapsed\n  time) — keeping quota live across Macs with zero Keychain prompts.\n\n### Changed\n\n- **Dark pace dots on radial progress rings.** The \"now\" pace dot on the radial\n  quota rings now renders dark (`.black`) instead of white in Dark Mode for\n  sharper contrast against the accent arcs."
 }
