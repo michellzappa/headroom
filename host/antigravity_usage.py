@@ -719,6 +719,15 @@ def _has_oauth_token_file(home_dirs=None):
     return False
 
 
+def _peer_quota_snapshot(now=None):
+    """Read a fresh peer-Mac Antigravity snapshot via iCloud sync (lazy import)."""
+    try:
+        import icloud_sync
+        return icloud_sync.peer_quota_snapshot("antigravity", now=now)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _local_state_stamp(home_dirs=None):
     """Cheap fingerprint of local discovery, OAuth files, and Keychain mtime.
 
@@ -748,6 +757,9 @@ def _local_state_stamp(home_dirs=None):
             pass
         else:
             items.append((tok_path, st.st_mtime_ns))
+    peer = _peer_quota_snapshot()
+    if peer and peer.get("fetched_at"):
+        items.append(("peer", peer["fetched_at"]))
     return tuple(items)
 
 
@@ -1203,6 +1215,18 @@ def fetch_quota(force=False):
             if cloud_out and cloud_out.get("ok"):
                 _cache["state_stamp"] = stamp
                 return cache_util.store(_cache, now, cloud_out, disk_name=DISK)
+
+        # Peer-Mac fallback: if another Mac on the same iCloud sync (e.g. an
+        # always-on Mac mini) has a fresh Antigravity reading, use it instead
+        # of going stale while Antigravity Desktop is closed here.
+        peer_out = _peer_quota_snapshot(now=now)
+        if peer_out and peer_out.get("ok"):
+            peer_fetched = peer_out.get("fetched_at")
+            _cache["state_stamp"] = stamp
+            stored = cache_util.store(_cache, now, peer_out, disk_name=DISK)
+            if isinstance(peer_fetched, (int, float)):
+                stored["fetched_at"] = peer_fetched
+            return stored
 
         _cache["state_stamp"] = stamp
         if servers:

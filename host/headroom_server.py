@@ -1098,6 +1098,23 @@ def _machine_beacon(doc):
         # Only one Mac has the board on its desk, and that is worth saying:
         # it is the machine whose numbers the panel is showing.
         beacon["board"] = True
+    # Share fresh, locally-fetched Antigravity quota with peer Macs so a laptop
+    # with Antigravity closed can still display live stats from an always-on Mac
+    # without Keychain prompts. Never re-publish a borrowed peer snapshot.
+    with _state_lock:
+        ag = dict(_state.get("antigravity") or {})
+    if (ag.get("ok") and not ag.get("stale") and not ag.get("from_peer")
+            and isinstance(ag.get("fetched_at"), (int, float))
+            and (ag.get("week") is not None or ag.get("session") is not None)):
+        beacon["quota_snapshots"] = {
+            "antigravity": {
+                "ok": True,
+                "plan": ag.get("plan"),
+                "week": ag.get("week"),
+                "session": ag.get("session"),
+                "fetched_at": ag.get("fetched_at"),
+            }
+        }
     return beacon
 
 

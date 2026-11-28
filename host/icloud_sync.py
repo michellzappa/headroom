@@ -515,6 +515,67 @@ def configuration(now=None):
     }
 
 
+def _adjust_pool_reset(pool, elapsed_s):
+    """Shift a synced pool's reset countdown forward by `elapsed_s`."""
+    if not isinstance(pool, dict) or pool.get("pct") is None:
+        return None
+    out = dict(pool)
+    rem = out.get("resets_in_s")
+    if isinstance(rem, (int, float)):
+        shifted = max(0, int(round(rem - elapsed_s)))
+        out["resets_in_s"] = shifted
+        try:
+            import oauth_usage
+            out["resets_in"] = oauth_usage.fmt_resets(shifted)
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def peer_quota_snapshot(provider_id, max_age_s=STALE_S, now=None):
+    """Return the freshest live quota snapshot for `provider_id` from a peer Mac.
+
+    Used as a zero-prompt fallback for local-only providers (like Antigravity)
+    when the app is closed on this Mac but running on an always-on peer Mac.
+    Never returns a snapshot that was itself borrowed from a peer.
+    """
+    now = time.time() if now is None else float(now)
+    with _lock:
+        peers = list(_peers)
+    best = None
+    best_fetched = -1.0
+    for peer in peers:
+        snaps = peer.get("quota_snapshots")
+        if not isinstance(snaps, dict):
+            continue
+        snap = snaps.get(provider_id)
+        if not isinstance(snap, dict) or not snap.get("ok") or snap.get("from_peer"):
+            continue
+        try:
+            fetched_at = float(snap.get("fetched_at") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if fetched_at <= 0 or now - fetched_at > max_age_s:
+            continue
+        if snap.get("week") is None and snap.get("session") is None:
+            continue
+        if fetched_at > best_fetched:
+            best_fetched = fetched_at
+            elapsed = max(0.0, now - fetched_at)
+            best = {
+                "ok": True,
+                "plan": snap.get("plan"),
+                "error": None,
+                "week": _adjust_pool_reset(snap.get("week"), elapsed),
+                "session": _adjust_pool_reset(snap.get("session"), elapsed),
+                "stale": False,
+                "fetched_at": fetched_at,
+                "from_peer": True,
+                "peer_name": peer.get("name"),
+            }
+    return best
+
+
 def machines_payload(beacon=None, now=None):
     """`machines[]` for /usage: this Mac first, then peers by how fresh.
 
@@ -523,7 +584,7 @@ def machines_payload(beacon=None, now=None):
     Mac" instead of nothing at all.
     """
     now = time.time() if now is None else now
-    own = dict(beacon or {})
+    own = {k: v for k, v in (beacon or {}).items() if k != "quota_snapshots"}
     own.update(machine_identity.describe())
     own.update({"self": True, "age_s": 0, "stale": False})
     with _lock:

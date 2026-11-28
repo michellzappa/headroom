@@ -646,6 +646,47 @@ class DetectionAndFetchTests(unittest.TestCase):
         self.assertIsNotNone(decoded)
         self.assertEqual(decoded["access_token"], "ya29.b64-file")
 
+    def test_fetch_falls_back_to_fresh_peer_mac_snapshot_when_closed(self):
+        import icloud_sync
+        import time as _time
+
+        now = _time.time()
+        peer_record = {
+            "id": "peer-mini",
+            "name": "Mini",
+            "updated": now - 30,
+            "_age_s": 30,
+            "quota_snapshots": {
+                "antigravity": {
+                    "ok": True,
+                    "plan": "Google AI Ultra 5x",
+                    "week": {"pct": 55.0, "resets_in_s": 3600, "resets_in": "1h", "window_s": 604800},
+                    "session": {"pct": 12.0, "resets_in_s": 1800, "resets_in": "30m", "window_s": 18000},
+                    "fetched_at": now - 45,
+                }
+            },
+        }
+        orig_peers = list(icloud_sync._peers)
+        try:
+            icloud_sync._peers[:] = [peer_record]
+            with tempfile.TemporaryDirectory() as tmp:
+                with patch.object(cache_util, "CACHE_DIR", tmp):
+                    with patch.object(antigravity_usage, "HOME_DIRS", ()):
+                        with patch.object(antigravity_usage, "_find_servers", return_value=[]):
+                            with patch.object(antigravity_usage, "_read_state_db_auth", return_value=None):
+                                out = antigravity_usage.fetch_quota(force=True)
+            self.assertTrue(out["ok"])
+            self.assertFalse(out["stale"])
+            self.assertTrue(out["from_peer"])
+            self.assertEqual(out["plan"], "Google AI Ultra 5x")
+            self.assertEqual(out["week"]["pct"], 55.0)
+            self.assertEqual(out["session"]["pct"], 12.0)
+            # Reset countdown should have shifted forward by ~45s.
+            self.assertLess(out["week"]["resets_in_s"], 3600)
+            self.assertAlmostEqual(out["fetched_at"], now - 45, delta=1.0)
+        finally:
+            icloud_sync._peers[:] = orig_peers
+
     def test_registry_and_providers_payload_wire_antigravity(self):
         self.assertIn("antigravity", detect_sources.PROBES)
         src = sources_config.get("antigravity")
