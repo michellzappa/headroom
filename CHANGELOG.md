@@ -7,6 +7,21 @@ are not tracked here because they move on every commit.
 Add a section here before cutting a tag. `scripts/cut-release.sh` refuses to
 tag a version that has no entry.
 
+## 2.3.9 — 2026-11-28
+
+### Added
+
+- **Peer-Mac Antigravity quota fallback.** When Antigravity Desktop is closed
+  on one Mac, Headroom now falls back to a fresh Antigravity reading synced
+  from another Mac over iCloud (with reset countdowns adjusted for elapsed
+  time) — keeping quota live across Macs with zero Keychain prompts.
+
+### Changed
+
+- **Dark pace dots on radial progress rings.** The "now" pace dot on the radial
+  quota rings now renders dark (`.black`) instead of white in Dark Mode for
+  sharper contrast against the accent arcs.
+
 ## 2.3.8 — 2026-11-27
 
 ### Fixed
