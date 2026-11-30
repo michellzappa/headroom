@@ -7,6 +7,13 @@ are not tracked here because they move on every commit.
 Add a section here before cutting a tag. `scripts/cut-release.sh` refuses to
 tag a version that has no entry.
 
+## 2.4.0 — 2026-11-30
+
+### Fixed
+
+- **The Mac host starts again.** In 2.3.9 it crashed on launch, so the menu
+  bar, iPhone, widgets and board got no data. Update to get it back.
+
 ## 2.3.9 — 2026-11-28
 
 ### Added
