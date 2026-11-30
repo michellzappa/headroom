@@ -1101,7 +1101,7 @@ def _machine_beacon(doc):
     # Share fresh, locally-fetched Antigravity quota with peer Macs so a laptop
     # with Antigravity closed can still display live stats from an always-on Mac
     # without Keychain prompts. Never re-publish a borrowed peer snapshot.
-    with _state_lock:
+    with _lock:
         ag = dict(_state.get("antigravity") or {})
     if (ag.get("ok") and not ag.get("stale") and not ag.get("from_peer")
             and isinstance(ag.get("fetched_at"), (int, float))
