@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.3.9",
-  "published": "2026-11-28T19:59:46Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.3.9/Headroom-macOS.zip",
-  "sha256": "87cef8e9206e9412afd038791592a03317cfadab161a39edc583253d35674df6",
-  "size": 4811082,
+  "version": "2.4.0",
+  "published": "2026-11-30T13:19:43Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.0/Headroom-macOS.zip",
+  "sha256": "0b58ec04ab0a7c7757a3e90af19237d7b6ba4400eba5d1ec267b337484b09e5f",
+  "size": 4811194,
   "min_macos": "14.0",
-  "notes_md": "### Added\n\n- **Peer-Mac Antigravity quota fallback.** When Antigravity Desktop is closed\n  on one Mac, Headroom now falls back to a fresh Antigravity reading synced\n  from another Mac over iCloud (with reset countdowns adjusted for elapsed\n  time) — keeping quota live across Macs with zero Keychain prompts.\n\n### Changed\n\n- **Dark pace dots on radial progress rings.** The \"now\" pace dot on the radial\n  quota rings now renders dark (`.black`) instead of white in Dark Mode for\n  sharper contrast against the accent arcs."
+  "notes_md": "### Fixed\n\n- **The Mac host starts again.** In 2.3.9 it crashed on launch, so the menu\n  bar, iPhone, widgets and board got no data. Update to get it back."
 }
