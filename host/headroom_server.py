@@ -1038,8 +1038,12 @@ def _compute_doc():
         "integrations_order": sources_config.integrations_order_ids(),
     }
     doc["attention"] = _build_attention(doc)
-    # Last, because it summarizes everything above it.
-    doc["machines"] = icloud_sync.machines_payload(_machine_beacon(doc))
+    # Last, because it summarizes everything above it. Optional on every
+    # client, so a failure here costs the Macs list and not the document.
+    try:
+        doc["machines"] = icloud_sync.machines_payload(_machine_beacon(doc))
+    except Exception as exc:
+        print("multi-mac summary error:", exc, flush=True)
     return doc
 
 
@@ -1118,8 +1122,19 @@ def _machine_beacon(doc):
     return beacon
 
 
+# Set while main() reads the session logs for the first time. A document built
+# then would report partial totals as real ones.
+_scanning = threading.Event()
+
+
+class DocumentUnavailable(Exception):
+    """There is no /usage document to serve yet."""
+
+
 def publish():
     """Rebuild the cached document and its encoded bodies. Returns the doc."""
+    if _scanning.is_set():
+        raise DocumentUnavailable("starting up")
     doc = _compute_doc()
     usage = json.dumps(doc).encode()
     device = json.dumps(
@@ -1135,7 +1150,15 @@ def rollup():
     """Current /usage document, building one if the cache is cold."""
     with _cache_lock:
         doc = _cache["doc"]
-    return doc if doc is not None else publish()
+    if doc is not None:
+        return doc
+    try:
+        return publish()
+    except DocumentUnavailable:
+        raise
+    except Exception as exc:
+        print("document build error:", repr(exc), flush=True)
+        raise DocumentUnavailable("the usage document failed to build") from exc
 
 
 def _share_profile_payload():
@@ -1156,10 +1179,7 @@ def _share_profile_payload():
 
 def _bodies():
     """(usage_bytes, device_bytes) for the current document."""
-    with _cache_lock:
-        if _cache["doc"] is not None:
-            return _cache["usage"], _cache["device"]
-    publish()
+    rollup()
     with _cache_lock:
         return _cache["usage"], _cache["device"]
 
@@ -1938,9 +1958,11 @@ def _accounts_payload(restarting=False):
 
 
 def _health_payload():
-    doc = rollup()
+    # Never builds. /health says the process is serving, and has to keep saying
+    # so while the document is not ready or cannot be built.
     with _cache_lock:
-        built = _cache["built"] or 0.0
+        doc = _cache["doc"] or {}
+        built = _cache["built"]
     by_id = {row["id"]: row for row in (doc.get("sources") or [])}
     return {
         "ok": True,
@@ -1951,7 +1973,7 @@ def _health_payload():
         **host_version.payload(),
         "uptime_s": int(max(0, time.time() - BOOT_T0)),
         "updated": doc.get("updated"),
-        "built_age_s": int(max(0, time.time() - built)),
+        "built_age_s": int(max(0, time.time() - built)) if built else None,
         "usb": usb_bridge.status_payload(),
         # The board's own account of what it is running, absent until one
         # reports in. A board that never populates this is either offline or
@@ -1967,7 +1989,7 @@ def _health_payload():
                 "detail": by_id.get(sid, {}).get("detail"),
             }
             for sid in sources_config.SOURCE_IDS
-        },
+        } if doc else {},
     }
 
 
@@ -2083,6 +2105,12 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        try:
+            self._get()
+        except DocumentUnavailable as exc:
+            self._send_json(503, {"ok": False, "error": str(exc)})
+
+    def _get(self):
         if self._is_browser_cross_origin():
             self._send_json(403, {"ok": False, "error": "cross-site request"})
             return
@@ -2264,6 +2292,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(200, result)
 
     def do_POST(self):
+        try:
+            self._post()
+        except DocumentUnavailable as exc:
+            self._send_json(503, {"ok": False, "error": str(exc)})
+
+    def _post(self):
         if self._is_browser_cross_origin():
             self._send_json(403, {"ok": False, "error": "cross-site request"})
             return
@@ -3051,10 +3085,13 @@ def _poller(interval):
         ]
         for sid in due:
             last_run[sid] = now
-        if due:
-            _refresh_selected(due)
-        else:
-            publish()   # keep `updated` and pace marks moving
+        try:
+            if due:
+                _refresh_selected(due)
+            else:
+                publish()   # keep `updated` and pace marks moving
+        except Exception as exc:
+            print("publish error:", repr(exc), flush=True)
 
         if now - last_rotate >= LOG_ROTATE_S:
             last_rotate = now
@@ -3125,13 +3162,6 @@ def main():
         print(f"Lifecycle owned by pid {args.exit_with_pid}", flush=True)
 
     _rotate_logs()
-    print(f"Bootstrapping from {LOG_ROOT} ...", flush=True)
-    t0 = time.time()
-    scan()
-    with _lock:
-        n = len(_buckets)
-    print(f"  {n} active minutes in the last 7 days "
-          f"({time.time()-t0:.1f}s)", flush=True)
 
     def _warmup():
         print("Refreshing enabled sources ...", flush=True)
@@ -3172,8 +3202,6 @@ def main():
         except Exception as exc:
             print("history backfill error:", exc, flush=True)
 
-    publish()
-
     # Bind before any daemon threads. A failed bind with threads already
     # printing to stdout aborts inside Py_FinalizeEx (LaunchAgent crash loop).
     ThreadingHTTPServer.allow_reuse_address = True
@@ -3195,10 +3223,35 @@ def main():
             sys.exit(1)
         raise
 
-    threading.Thread(target=_backfill_history, daemon=True).start()
-    threading.Thread(target=_warmup, daemon=True).start()
-    threading.Thread(target=_poller, args=(args.interval,), daemon=True).start()
-    threading.Thread(target=_sync_loop, daemon=True).start()
+    def _bootstrap():
+        """The first scan and build, off the serving thread.
+
+        The port is already open, so a slow or failing build leaves /health
+        answering instead of a process that launchd restarts forever.
+        """
+        print(f"Bootstrapping from {LOG_ROOT} ...", flush=True)
+        t0 = time.time()
+        try:
+            scan()
+            with _lock:
+                n = len(_buckets)
+            print(f"  {n} active minutes in the last 7 days "
+                  f"({time.time()-t0:.1f}s)", flush=True)
+        except Exception as exc:
+            print("scan error:", repr(exc), flush=True)
+        finally:
+            _scanning.clear()
+        try:
+            publish()
+        except Exception as exc:
+            print("first build error:", repr(exc), flush=True)
+        for target in (_backfill_history, _warmup, _sync_loop):
+            threading.Thread(target=target, daemon=True).start()
+        threading.Thread(
+            target=_poller, args=(args.interval,), daemon=True).start()
+
+    _scanning.set()
+    threading.Thread(target=_bootstrap, daemon=True).start()
 
     def _usb_get_usage():
         # The cable is slow: hand the board its trimmed view, not the full doc.

@@ -86,10 +86,18 @@ jobs:
               fi
               ;;
           esac
+  host:
+    name: Host
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    uses: ./.github/workflows/host.yml
+
+  # Everything that publishes needs this job, so a failing host test stops the
+  # release here.
   macos-app:
     name: Build Headroom.app
     runs-on: macos-latest
-    needs: gate
+    needs: [gate, host]
     if: needs.gate.outputs.build == 'true'
     outputs:
       version: ${{ steps.ver.outputs.version }}

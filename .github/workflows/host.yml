@@ -1,0 +1,44 @@
+name: Host checks
+
+# One definition of the host gate. CI runs it on every push, and Release runs it
+# before it builds anything: 2.3.9 shipped while CI was red.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host (Python ${{ matrix.python }})
+    # Pinned: ubuntu-latest moved to 26.04, which has no Python 3.9 build in
+    # the setup-python toolcache, and 3.9 is the floor below.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 is the floor the bundled host actually runs on: Headroom.app
+        # points a LaunchAgent at the system python3, and macOS 14 ships
+        # 3.9.6. A 3.10+ syntax feature would pass on 3.12 and break every
+        # macOS 14 install. See docs/product.md, "The support floor".
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Compile every module
+        # The host is stdlib-only by design; this catches syntax errors in
+        # files no test imports.
+        run: python -m compileall -q host
+      - name: Unit + contract tests
+        working-directory: host
+        run: python -m unittest discover -p "test_*.py" -v
+      - name: Glossary copy guard
+        run: ./scripts/check-glossary-copy.sh
+      - name: Mirrored constants guard
+        run: ./scripts/check-mirrored-constants.sh
+      - name: Version stamp
+        run: |
+          ./scripts/version-env.sh
+          test -n "$(./scripts/version-env.sh --print)"

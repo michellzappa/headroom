@@ -360,6 +360,8 @@ It stays here because an agent explicitly asked to ship still needs it.
 tags, notarizes, publishes the GitHub Release, and uploads to TestFlight with
 nothing running locally. Ordinary commits to `main` publish nothing — the gate
 only fires on a version it has not tagged.
+The release runs the host checks (`.github/workflows/host.yml`) first and
+publishes nothing if they fail.
 
 That has one consequence worth stating plainly: **you cannot ship a subset of
 `main`.** The bump ships whatever is on `main` at that moment, documented or
