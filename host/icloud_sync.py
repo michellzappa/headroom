@@ -568,6 +568,7 @@ def peer_quota_snapshot(provider_id, max_age_s=STALE_S, now=None):
                 "error": None,
                 "week": _adjust_pool_reset(snap.get("week"), elapsed),
                 "session": _adjust_pool_reset(snap.get("session"), elapsed),
+                "third_party": _adjust_pool_reset(snap.get("third_party"), elapsed),
                 "stale": False,
                 "fetched_at": fetched_at,
                 "from_peer": True,

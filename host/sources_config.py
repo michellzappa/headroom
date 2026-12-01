@@ -729,6 +729,8 @@ _ANTIGRAVITY_POOLS = (
     PoolSpec("week", "week", "Weekly", antigravity_usage.WEEK_WINDOW_S),
     PoolSpec("session", "session", "Session",
              antigravity_usage.SESSION_WINDOW_S),
+    PoolSpec("third_party", "third_party", "Claude & GPT",
+             antigravity_usage.WEEK_WINDOW_S),
 )
 _WINDSURF_POOLS = (
     PoolSpec("week", "week", "Weekly", windsurf_usage.WEEK_WINDOW_S),

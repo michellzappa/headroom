@@ -1116,6 +1116,7 @@ def _machine_beacon(doc):
                 "plan": ag.get("plan"),
                 "week": ag.get("week"),
                 "session": ag.get("session"),
+                "third_party": ag.get("third_party"),
                 "fetched_at": ag.get("fetched_at"),
             }
         }

@@ -118,7 +118,13 @@ _LSOF_PORT_RE = re.compile(
 )
 
 _cache = {"t": 0.0, "data": None, "err": None}
-_EMPTY = {"ok": False, "plan": None, "week": None, "session": None}
+_EMPTY = {
+    "ok": False,
+    "plan": None,
+    "week": None,
+    "session": None,
+    "third_party": None,
+}
 
 
 def _find_bin(candidates):
@@ -1050,17 +1056,19 @@ def _is_gemini_group(group):
 
 
 def _parse_quota_summary(blob, now=None):
-    """Parse RetrieveUserQuotaSummary into (week_entries, session_entries).
+    """Parse RetrieveUserQuotaSummary into (week, session, third_party) entries.
 
     Antigravity splits quota into separate `Gemini Models` (`gemini-*`) and
     `Claude and GPT models` (`3p-*`) groups with independent reset schedules.
-    When Gemini groups are present, use only those so a third-party bucket
-    never masks a freshly reset Gemini quota.
+    When Gemini groups are present, Gemini drives `week`/`session` and the
+    third-party weekly bucket is returned separately as `third_party` so it
+    renders on its own ring without masking a freshly reset Gemini quota.
     """
     week_entries = []
     session_entries = []
+    third_party_entries = []
     if not isinstance(blob, dict):
-        return week_entries, session_entries
+        return week_entries, session_entries, third_party_entries
 
     root = blob.get("response") if isinstance(blob.get("response"), dict) else blob
     if isinstance(root.get("quotaSummary"), dict):
@@ -1070,6 +1078,7 @@ def _parse_quota_summary(blob, now=None):
     if isinstance(groups, list):
         valid_groups = [g for g in groups if isinstance(g, dict)]
         gemini_groups = [g for g in valid_groups if _is_gemini_group(g)]
+        other_groups = [g for g in valid_groups if not _is_gemini_group(g)]
         chosen_groups = gemini_groups or valid_groups
         for group in chosen_groups:
             buckets = group.get("buckets")
@@ -1077,6 +1086,15 @@ def _parse_quota_summary(blob, now=None):
                 continue
             for bucket in buckets:
                 _collect_bucket(bucket, week_entries, session_entries, now=now)
+        if gemini_groups:
+            tp_session = []
+            for group in other_groups:
+                buckets = group.get("buckets")
+                if not isinstance(buckets, list):
+                    continue
+                for bucket in buckets:
+                    _collect_bucket(
+                        bucket, third_party_entries, tp_session, now=now)
 
     configs = root.get("clientModelConfigs")
     if isinstance(configs, list):
@@ -1092,7 +1110,7 @@ def _parse_quota_summary(blob, now=None):
             elif isinstance(qinfo, dict):
                 _collect_bucket(qinfo, week_entries, session_entries, now=now)
 
-    return week_entries, session_entries
+    return week_entries, session_entries, third_party_entries
 
 
 def _parse_model_configs(blob, now=None):
@@ -1157,7 +1175,8 @@ def _map_combined(summary_blob=None, status_blob=None, configs_blob=None,
         or _extract_plan(configs_blob)
     )
 
-    week_entries, session_entries = _parse_quota_summary(summary_blob, now=now)
+    week_entries, session_entries, third_party_entries = _parse_quota_summary(
+        summary_blob, now=now)
 
     if not week_entries and not session_entries:
         week_entries, session_entries = _parse_model_configs(
@@ -1169,14 +1188,16 @@ def _map_combined(summary_blob=None, status_blob=None, configs_blob=None,
 
     week_pct, week_reset = _aggregate_window(week_entries)
     session_pct, session_reset = _aggregate_window(session_entries)
+    tp_pct, tp_reset = _aggregate_window(third_party_entries)
 
-    ok = week_pct is not None or session_pct is not None
+    ok = week_pct is not None or session_pct is not None or tp_pct is not None
     return {
         "ok": ok,
         "plan": plan,
         "error": None if ok else "no Antigravity quota buckets",
         "week": quota_util.pool(week_pct, week_reset, WEEK_WINDOW_S),
         "session": quota_util.pool(session_pct, session_reset, SESSION_WINDOW_S),
+        "third_party": quota_util.pool(tp_pct, tp_reset, WEEK_WINDOW_S),
         "stale": False,
     }
 

@@ -59,7 +59,7 @@ struct HeadroomRingLayer: Identifiable, Sendable {
 
 /// The visual contract shared by macOS, iOS, widgets, and mirrored in firmware.
 enum HeadroomRingStyle {
-    static let maximumLayerCount = 2
+    static let maximumLayerCount = 3
     static let trackOpacity = 0.20
     static let strokeRatio = 7.0 / 72.0
     static let spacingRatio = 4.0 / 72.0

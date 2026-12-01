@@ -260,6 +260,7 @@ class QuotaMappingTests(unittest.TestCase):
         self.assertTrue(out["ok"])
         self.assertEqual(out["week"]["pct"], 0.6)
         self.assertEqual(out["session"]["pct"], 2.3)
+        self.assertEqual(out["third_party"]["pct"], 50.0)
 
     def test_handles_proto3_omitted_zero_remaining_fraction(self):
         summary = {
@@ -734,7 +735,8 @@ class DetectionAndFetchTests(unittest.TestCase):
         self.assertIsNotNone(src)
         self.assertEqual(src.title, "Antigravity")
         self.assertEqual(src.group, sources_config.GROUP_AI)
-        self.assertEqual([p.id for p in src.pools], ["week", "session"])
+        self.assertEqual(
+            [p.id for p in src.pools], ["week", "session", "third_party"])
         self.assertEqual(
             src.detail({"plan": "Google AI Pro", "session": {"pct": 22.0}}),
             "Google AI Pro · session 22%",
