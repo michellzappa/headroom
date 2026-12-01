@@ -9,6 +9,13 @@ Marketing versions come from [`host/VERSION`](host/VERSION); every entry below
 is a `v`-prefixed git tag. Apple build numbers (`git rev-list --count HEAD`)
 are not tracked here because they move on every commit.
 
+## 2.4.1 — 2026-12-01
+
+### Fixed
+
+- **Antigravity shows your Gemini quota separately from Claude & GPT.** Gemini Weekly and Gemini 5h drive the main Antigravity rings so a freshly reset Gemini quota reads full instead of being masked by third-party usage, while Claude & GPT weekly quota appears as an inner third ring.
+- **The Mac host keeps running when a source fails.** It opens its port before the first read, so the menu bar, iPhone, widgets and board connect sooner after a restart. A source that fails now drops out instead of stopping updates.
+
 ## 2.4.0 — 2026-11-30
 
 ### Fixed
