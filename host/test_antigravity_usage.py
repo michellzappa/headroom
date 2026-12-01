@@ -211,14 +211,55 @@ class QuotaMappingTests(unittest.TestCase):
             summary_blob=summary, status_blob=status, now=self.NOW)
         self.assertTrue(out["ok"])
         self.assertEqual(out["plan"], "Google AI Pro")
-        # Tightest weekly is Gemini (40% used); tightest 5h is 3p (70% used).
+        # Prefers Gemini Models group over 3p (Claude/GPT) buckets so a 3p
+        # bucket never masks freshly reset Gemini quota.
         self.assertEqual(out["week"]["pct"], 40.0)
         self.assertEqual(out["week"]["resets_in_s"], 5 * 86400)
         self.assertEqual(out["week"]["window_s"], antigravity_usage.WEEK_WINDOW_S)
-        self.assertEqual(out["session"]["pct"], 70.0)
-        self.assertEqual(out["session"]["resets_in_s"], 2 * 3600)
+        self.assertEqual(out["session"]["pct"], 25.0)
+        self.assertEqual(out["session"]["resets_in_s"], 4 * 3600)
         self.assertEqual(
             out["session"]["window_s"], antigravity_usage.SESSION_WINDOW_S)
+
+    def test_ignores_3p_weekly_bucket_after_gemini_reset(self):
+        summary = {
+            "response": {
+                "groups": [
+                    {
+                        "displayName": "Gemini Models",
+                        "buckets": [
+                            {
+                                "bucketId": "gemini-weekly",
+                                "window": "weekly",
+                                "remainingFraction": 0.994,
+                                "resetTime": "2027-01-22T08:00:00Z",
+                            },
+                            {
+                                "bucketId": "gemini-5h",
+                                "window": "5h",
+                                "remainingFraction": 0.977,
+                                "resetTime": "2027-01-15T13:00:00Z",
+                            },
+                        ],
+                    },
+                    {
+                        "displayName": "Claude and GPT models",
+                        "buckets": [
+                            {
+                                "bucketId": "3p-weekly",
+                                "window": "weekly",
+                                "remainingFraction": 0.5,
+                                "resetTime": "2027-01-21T20:00:00Z",
+                            },
+                        ],
+                    },
+                ]
+            }
+        }
+        out = antigravity_usage._map_combined(summary_blob=summary, now=self.NOW)
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["week"]["pct"], 0.6)
+        self.assertEqual(out["session"]["pct"], 2.3)
 
     def test_handles_proto3_omitted_zero_remaining_fraction(self):
         summary = {

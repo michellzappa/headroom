@@ -1034,8 +1034,29 @@ def _collect_bucket(row, week_entries, session_entries, hint="", now=None):
         session_entries.append((pct, resets_in))
 
 
+def _is_gemini_group(group):
+    """True when a RetrieveUserQuotaSummary group is the Gemini Models pool."""
+    name = str(group.get("displayName") or group.get("name") or "").lower()
+    if "gemini" in name:
+        return True
+    buckets = group.get("buckets")
+    if isinstance(buckets, list):
+        for bucket in buckets:
+            if isinstance(bucket, dict):
+                bid = str(bucket.get("bucketId") or bucket.get("bucket_id") or "").lower()
+                if bid.startswith("gemini"):
+                    return True
+    return False
+
+
 def _parse_quota_summary(blob, now=None):
-    """Parse RetrieveUserQuotaSummary into (week_entries, session_entries)."""
+    """Parse RetrieveUserQuotaSummary into (week_entries, session_entries).
+
+    Antigravity splits quota into separate `Gemini Models` (`gemini-*`) and
+    `Claude and GPT models` (`3p-*`) groups with independent reset schedules.
+    When Gemini groups are present, use only those so a third-party bucket
+    never masks a freshly reset Gemini quota.
+    """
     week_entries = []
     session_entries = []
     if not isinstance(blob, dict):
@@ -1047,9 +1068,10 @@ def _parse_quota_summary(blob, now=None):
 
     groups = root.get("groups")
     if isinstance(groups, list):
-        for group in groups:
-            if not isinstance(group, dict):
-                continue
+        valid_groups = [g for g in groups if isinstance(g, dict)]
+        gemini_groups = [g for g in valid_groups if _is_gemini_group(g)]
+        chosen_groups = gemini_groups or valid_groups
+        for group in chosen_groups:
             buckets = group.get("buckets")
             if not isinstance(buckets, list):
                 continue
