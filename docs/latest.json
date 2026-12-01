@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.4.0",
-  "published": "2026-11-30T13:19:43Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.0/Headroom-macOS.zip",
-  "sha256": "0b58ec04ab0a7c7757a3e90af19237d7b6ba4400eba5d1ec267b337484b09e5f",
-  "size": 4811194,
+  "version": "2.4.1",
+  "published": "2026-12-01T12:16:31Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.1/Headroom-macOS.zip",
+  "sha256": "8c6f0780262a01fa560ea11d8142bafc2dd970165ffc525629c6ce98bbff8cbd",
+  "size": 4812337,
   "min_macos": "14.0",
-  "notes_md": "### Fixed\n\n- **The Mac host starts again.** In 2.3.9 it crashed on launch, so the menu\n  bar, iPhone, widgets and board got no data. Update to get it back."
+  "notes_md": "### Fixed\n\n- **Antigravity shows your Gemini quota separately from Claude & GPT.** Gemini Weekly and Gemini 5h drive the main Antigravity rings so a freshly reset Gemini quota reads full instead of being masked by third-party usage, while Claude & GPT weekly quota appears as an inner third ring.\n- **The Mac host keeps running when a source fails.** It opens its port before the first read, so the menu bar, iPhone, widgets and board connect sooner after a restart. A source that fails now drops out instead of stopping updates."
 }
