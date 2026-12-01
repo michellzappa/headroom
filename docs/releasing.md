@@ -49,9 +49,9 @@ builds, notarizes and publishes the macOS half with nothing running on your
 Mac. That is the whole procedure:
 
 ```bash
-# 1. bump host/VERSION
-# 2. add a "## <version> — YYYY-MM-DD" section to CHANGELOG.md
-# 3. commit both and push to main
+./scripts/bump-version.sh X.Y.Z
+git commit -m "chore: bump to X.Y.Z"
+git push
 ```
 
 The `gate` job decides what a push means:
@@ -59,11 +59,12 @@ The `gate` job decides what a push means:
 | Push to `main` | Result |
 |---|---|
 | `host/VERSION` already tagged | Nothing. Ordinary commits never publish. |
-| New version, changelog section present | Tags `v<version>` and publishes. |
-| New version, **no** changelog section | **Fails.** Nothing ships undocumented. |
+| New version, updates stamped with it | Tags `v<version>` and publishes. |
+| New version, **no** update, or a hand-edited `CHANGELOG.md` | **Fails.** Nothing ships undocumented. |
 
 That last row is the one that matters, because on this path nobody is watching
-a terminal. The section also becomes the "What changed" body of the GitHub
+a terminal. The notes (`scripts/changelog-section.sh`, from the update files in
+`changelog/updates/`) also become the "What changed" body of the GitHub
 Release, so it is read by users rather than filed away.
 
 The tag is created by the publish step rather than pushed from CI on purpose: a

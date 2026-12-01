@@ -77,7 +77,11 @@ jobs:
                 echo "tag=" >> "$GITHUB_OUTPUT"
               else
                 # Fail loudly rather than ship an undocumented version. Nobody
-                # is watching a terminal on this path.
+                # is watching a terminal on this path. The notes come from the
+                # update files, and the app bundles CHANGELOG.md, so it must be
+                # the generated one (scripts/bump-version.sh writes both).
+                node vendor/factory/changelog.mjs --check
+                node scripts/changelog.mjs --check
                 ./scripts/changelog-section.sh "$VERSION" >/dev/null
                 echo "host/VERSION is $VERSION with no tag — releasing v$VERSION."
                 echo "build=true" >> "$GITHUB_OUTPUT"

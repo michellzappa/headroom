@@ -198,7 +198,7 @@ The board gets the loosest rule on purpose. Reflashing needs someone at the
 desk with a cable, and `flash-esp32.sh` exists because that operation can brick
 the thing. Cheap compatibility is worth more than clean code here.
 
-When a shim is finally dropped, say so in `CHANGELOG.md` under **Removed**,
+When a shim is finally dropped, say so in a `kind: removed` update in `changelog/updates/`,
 and name the last version that could talk to it.
 
 ## Constants that live in more than one language

@@ -97,8 +97,10 @@ Bumping `host/VERSION` on `main` **is** the release: CI tags, builds,
 notarizes, publishes, and uploads to TestFlight on its own. So the changelog
 section is not paperwork you file afterwards, it is part of shipping.
 
-Every point version gets a section in [`CHANGELOG.md`](CHANGELOG.md), written
-for someone deciding whether to update rather than for the person who wrote the
-code. It becomes the release body. A bump without one fails the build rather
-than shipping undocumented, and `scripts/cut-release.sh` refuses it locally
-through the same script. Procedure in [docs/releasing.md](docs/releasing.md).
+Each visible change adds one file in [`changelog/updates/`](changelog/updates/),
+written for someone deciding whether to update rather than for the person who
+wrote the code ([changelog/README.md](changelog/README.md)). `CHANGELOG.md` is
+generated from those files; do not edit it. The updates of a version become
+its release body. A bump with no update fails the build rather than shipping
+undocumented, and `scripts/cut-release.sh` refuses it locally through the same
+script. Procedure in [docs/releasing.md](docs/releasing.md).

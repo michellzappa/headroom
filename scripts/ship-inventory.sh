@@ -107,4 +107,4 @@ if command -v gh >/dev/null 2>&1; then
 fi
 
 echo "Suggested loop: ./scripts/ship-inventory.sh → partition → verify in worktree →"
-echo "  CHANGELOG + chore: bump → push main → gh run watch (macOS job green before next bump)."
+echo "  changelog/updates + scripts/bump-version.sh → push main → gh run watch (macOS job green before next bump)."

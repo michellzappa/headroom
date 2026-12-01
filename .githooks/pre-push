@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# The changelog gates before a push to main (changelog/README.md). Headroom lands
+# on main with no pull request, so this hook does the coverage check that a PR
+# would do. CI runs the same checks on every push.
+#
+# Turn it on once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+node vendor/factory/changelog.mjs --check
+node scripts/changelog.mjs --check
+
+ZERO=0000000000000000000000000000000000000000
+HEAD_SHA="$(git rev-parse HEAD)"
+while read -r _local_ref local_sha remote_ref remote_sha; do
+  [[ "$remote_ref" == refs/heads/main ]] || continue
+  [[ "$local_sha" == "$ZERO" ]] && continue
+  if [[ "$local_sha" != "$HEAD_SHA" ]]; then
+    echo "changelog: pushing a commit that is not HEAD; the coverage check runs in CI" >&2
+    continue
+  fi
+  base="$remote_sha"
+  if [[ "$base" == "$ZERO" ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+    base="$(git merge-base HEAD origin/main)"
+  fi
+  node vendor/factory/changelog.mjs --require "$base"
+done

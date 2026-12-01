@@ -33,8 +33,9 @@ macOS ships via GitHub Releases (Developer ID), not the Mac App Store — yet.
 Not pinned to a version. This file was headed "Version 1.0.3" and sat there
 through 1.2.7, because the description and keywords do not change per release
 and nobody was going to renumber a heading that meant nothing. **What's New is
-the only per-release field, and its source is `CHANGELOG.md`** — copy the
-section for the version being submitted rather than maintaining a second one
+the only per-release field, and its source is the update files** — print it
+with `node vendor/factory/changelog.mjs --notes <version> --plain` (or
+`--notes next --plain` before the bump) rather than maintaining a second copy
 here that drifts.
 
 ### Description (4000 chars max)
@@ -75,7 +76,8 @@ quotas,claude,codex,cursor,developer,ci,vercel,supabase,menubar,local,burn
 
 ### What's New
 
-Paste the `CHANGELOG.md` section for the version being submitted into ASC.
+Paste the output of `node vendor/factory/changelog.mjs --notes <version> --plain`
+into ASC. Versions up to 2.4.0 are in `changelog/legacy.md`.
 Ready copy for **1.7.3** (trim if ASC’s field is tight):
 
 ```

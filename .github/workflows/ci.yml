@@ -15,6 +15,38 @@ jobs:
     name: Host
     uses: ./.github/workflows/host.yml
 
+  changelog:
+    # The house changelog gates (changelog/README.md). Headroom lands on main
+    # without pull requests, so the coverage check also runs on each push, over
+    # the commits that push added. The .githooks/pre-push hook runs it first.
+    name: Changelog
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update files follow the standard
+        run: node vendor/factory/changelog.mjs --check
+      - name: CHANGELOG.md is generated
+        run: node scripts/changelog.mjs --check
+      - name: Visible changes have an update
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$BEFORE" ;;
+            *) echo "no base for $EVENT"; exit 0 ;;
+          esac
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "no base commit to compare with"; exit 0
+          fi
+          node vendor/factory/changelog.mjs --require "$base"
+
   firmware:
     name: Firmware (ESP32-S3)
     runs-on: ubuntu-latest

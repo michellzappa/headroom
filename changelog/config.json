@@ -1,0 +1,23 @@
+{
+  "platforms": ["mac", "ios", "ipad", "watch", "firmware"],
+  "version": "stamped",
+  "area": "none",
+  "public": true,
+  "appPaths": {
+    "mac": ["macos/", "host/", "widget/", "Shared/"],
+    "ios": ["ios/", "widget/", "Shared/"],
+    "ipad": ["ios/", "widget/", "Shared/"],
+    "watch": ["watch/", "Shared/"],
+    "firmware": ["firmware/"]
+  },
+  "ignorePaths": [
+    "^host/VERSION$",
+    "^host/test_",
+    "^host/.*\\.md$",
+    "^macos/Tests/",
+    "^macos/README\\.md$",
+    "^macos/THIRD_PARTY_NOTICES\\.md$",
+    "^firmware/platformio\\.ini$",
+    "/__pycache__/"
+  ]
+}

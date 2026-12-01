@@ -9,7 +9,7 @@ whatever state things are in — feature branches, uncommitted work from several
 sessions, commits sitting unshipped on `main` — and leaves:
 
 - every finished set released from `main` as its own patch version, each with
-  its own CHANGELOG section and its own tag
+  its own update files in `changelog/updates/` and its own tag
 - nothing dirty except work you were explicitly told to leave
 - a checkout sitting on `main`, which is where work happens here
 
@@ -84,26 +84,25 @@ write — ask. If the invocation named no uncommitted work, ship branches only.
    ```
 
    If a gate fails, stop and report. Never ship red.
-3. **Write the CHANGELOG section.** If a section for your version already
-   exists — someone bumped ahead of you and wrote one — extend that section
-   rather than opening a second. Otherwise append above the previous version.
-   Either way do not reformat around other people's bullets. It becomes the
-   GitHub Release body, so write it for someone deciding whether to update,
-   not for the diff.
+3. **Write the update files.** One file per visible change in
+   `changelog/updates/` ([changelog/README.md](../../changelog/README.md)).
+   Never edit `CHANGELOG.md`: it is generated. The updates become the GitHub
+   Release body, so write them for someone deciding whether to update, not
+   for the diff. `node vendor/factory/changelog.mjs --notes next` shows what
+   the next version will say.
 4. **Check what rides along.** `git log $(git describe --tags --abbrev=0)..main`
    before every bump: a bump ships whatever is on `main`, documented or not.
-   Anything user-visible that arrived without an entry gets one in your section.
-5. **Bump** in its own `chore: bump to X.Y.Z` commit carrying `CHANGELOG.md`,
-   `host/VERSION`, and `macos/Version.xcconfig`
-   (`./scripts/version-env.sh --write-xcconfig`). Confirm the gate agrees:
-   `./scripts/changelog-section.sh X.Y.Z`.
+   Anything user-visible that arrived without an update gets one.
+5. **Bump** with `./scripts/bump-version.sh X.Y.Z`, then commit what it staged
+   as its own `chore: bump to X.Y.Z` commit. It stamps the updates, writes
+   `host/VERSION` and `CHANGELOG.md`, and runs the same gate as the workflow.
 
    First check whether the set you just landed **already dragged a bump commit
    onto `main`** — branches here are often bumped before anyone decides the
    order, and a branch can carry more than one. What matters is the final
    `host/VERSION` on `main`, since that is all the gate reads. If it is already
-   the number you want, do not author a second bump; verify the three files
-   agree and move on. If it is not, correct it in one bump commit.
+   the number you want, do not author a second bump; verify that
+   `./scripts/changelog-section.sh` prints its notes and move on. If it is not, correct it in one bump commit.
 6. **Push `main`. That is the release** — the workflow tags, notarizes,
    publishes, and uploads to TestFlight with nothing running locally.
 7. **Watch it land:** `gh run list --limit 3`, `gh run watch`. The macOS job
