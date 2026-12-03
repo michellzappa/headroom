@@ -6,3 +6,11 @@ compatibility_date = "2026-08-03"
 binding = "DB"
 database_name = "headroom-telemetry"
 database_id = "900beb69-78c4-405c-be4b-c561facca861"
+
+# Daily prune of raw batches and per-week breakdowns older than 180 days
+# (`scheduled` in worker.js). Without this trigger the prune never runs.
+[triggers]
+crons = ["17 3 * * *"]
+
+[observability]
+enabled = true

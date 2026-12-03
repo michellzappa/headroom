@@ -2,9 +2,11 @@
 
 ## Reporting
 
-Email **mz@envisioning.com** with "Headroom" in the subject, or open a
-[private advisory](https://github.com/michellzappa/headroom/security/advisories/new).
-Please do not open a public issue for anything that exposes a running install.
+Report it privately on GitHub: open the repository's **Security** tab and
+choose **Report a vulnerability**, or go straight to
+[the private report form](https://github.com/michellzappa/headroom/security/advisories/new).
+Only the maintainer sees the report. Please do not open a public issue for
+anything that exposes a running install.
 
 This is a side project with one maintainer, so expect a first reply within a
 week rather than a day. Say what an attacker gets and where they have to be on

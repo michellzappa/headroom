@@ -687,7 +687,9 @@ enum HeadroomCopy {
     static let telemetryCommunityLoading = "Loading the community snapshot…"
     static let telemetryCommunityUnavailable = "Community data is unavailable right now."
     static let telemetryCommunityGrowing = "The community is still growing."
-    static let telemetryCommunityThreshold = "Counts appear after at least five Macs contribute."
+    static let telemetryCommunityThreshold = "A count appears once at least 10 Macs share it."
+    /// Shown in place of any Community Pulse count from 1 to 9.
+    static let telemetryBelowFloor = "<10"
     static let telemetryWeeklyActive = "Weekly active Macs"
     static let telemetryWeekOverWeek = "Week over week"
     static let telemetryLatestBuild = "Most common build"
@@ -725,7 +727,7 @@ enum HeadroomCopy {
         "The split appears once a full week has closed."
     static let telemetryRetentionSuffix = "of the week before came back"
     static let telemetryCommunityFooter =
-        "A public aggregate of other opted-in Macs. Small groups stay hidden; weekly counts are reports, not user identities. This Mac’s payload is shown above."
+        "A public aggregate of other opted-in Macs. Groups of fewer than 10 Macs show as <10 instead of an exact count. Weekly counts are reports, not user identities. This Mac’s payload is shown above."
     static let telemetryFooter =
         "On by default so we can see which builds and services are actually in use. Turn it off at any time; pending data is deleted from this Mac."
     static let telemetryVisualizer = "Inspect this week's aggregate"

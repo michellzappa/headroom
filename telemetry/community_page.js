@@ -242,7 +242,7 @@ const COMMUNITY_PAGE = `<!doctype html>
       </a>
       <p class="kicker">Headroom telemetry</p>
       <h1>Community Pulse</h1>
-      <p class="lede">Public aggregates from opted-in Macs. One batch per Mac per week. Groups smaller than the privacy floor are withheld.</p>
+      <p class="lede">Public aggregates from opted-in Macs. One batch per Mac per week. Groups of fewer than 10 Macs show as &lt;10 instead of an exact count.</p>
       <div class="meta" id="meta">Loading community snapshot…</div>
     </header>
 
@@ -267,41 +267,56 @@ const COMMUNITY_PAGE = `<!doctype html>
       try { return regionNames?.of(code) || code; } catch { return code; }
     };
 
-    function countRows(items, total, soft) {
-      if (!items.length) return empty('Below privacy floor');
-      return '<div class="rows">' + items.map((item) => {
-        const width = pct(item.count, total);
-        return '<div class="row"><span class="row-name" title="' + esc(item.name) + '">' + esc(title(item.name)) + '</span><span class="track"><span class="fill' + (soft ? ' fill-soft' : '') + '" style="width:' + width + '%"></span></span><span class="number">' + esc(item.count) + '</span></div>';
-      }).join('') + '</div>';
+    // Groups below the privacy floor arrive as names only. They show as
+    // "<10" with an empty track, so a small group is visible without a number.
+    const FLOOR_LABEL = '<10';
+    function floorRows(names, label) {
+      return (names || []).map((name) =>
+        '<div class="row"><span class="row-name" title="' + esc(name) + '">' + esc(label ? label(name) : title(name)) + '</span><span class="track"></span><span class="number">' + esc(FLOOR_LABEL) + '</span></div>'
+      ).join('');
     }
 
-    function shareRows(items) {
-      if (!items.length) return empty('Below privacy floor');
+    function countRows(items, total, soft, hidden, label) {
+      if (!items.length && !(hidden || []).length) return empty('Below privacy floor');
+      return '<div class="rows">' + items.map((item) => {
+        const width = item.count == null ? 0 : pct(item.count, total);
+        return '<div class="row"><span class="row-name" title="' + esc(item.name) + '">' + esc(title(item.name)) + '</span><span class="track"><span class="fill' + (soft ? ' fill-soft' : '') + '" style="width:' + width + '%"></span></span><span class="number">' + esc(item.count == null ? FLOOR_LABEL : item.count) + '</span></div>';
+      }).join('') + floorRows(hidden, label) + '</div>';
+    }
+
+    const modelName = (value) => {
+      const parts = String(value).split(':');
+      return parts.length > 1 ? title(parts[0]) + ' · ' + title(parts[1]) : title(value);
+    };
+
+    function shareRows(items, hidden) {
+      if (!items.length && !(hidden || []).length) return empty('Below privacy floor');
       return '<div class="rows">' + items.map((item) => {
         const parts = item.name.split(':');
         const name = parts.length > 1
           ? title(parts[0]) + ' · ' + title(parts[1])
           : title(item.name);
         return '<div class="row"><span class="row-name" title="' + esc(item.name) + '">' + esc(name) + '</span><span class="track"><span class="fill" style="width:' + item.share + '%"></span></span><span class="number">' + esc(item.share) + '%</span></div>';
-      }).join('') + '</div>';
+      }).join('') + floorRows(hidden, modelName) + '</div>';
     }
 
-    function featureRows(items) {
-      if (!items.length) return empty('Below privacy floor');
+    function featureRows(items, hidden) {
+      if (!items.length && !(hidden || []).length) return empty('Below privacy floor');
       return '<div class="rows">' + items.map((item) => {
         return '<div class="row"><span class="row-name" title="' + esc(item.name) + '">' + esc(title(item.name)) + '</span><span class="track"><span class="fill" style="width:' + item.adoption + '%"></span></span><span class="number">' + esc(item.adoption) + '%</span></div>';
-      }).join('') + '</div>';
+      }).join('') + floorRows(hidden) + '</div>';
     }
 
-    function servicePanel(services, total) {
+    function servicePanel(services, total, hidden) {
+      const small = hidden || {};
       const blocks = [
-        ['Enabled', services.enabled || []],
-        ['Used', services.used || []],
-        ['Healthy', services.healthy || []],
+        ['Enabled', services.enabled || [], small.enabled || []],
+        ['Used', services.used || [], small.used || []],
+        ['Healthy', services.healthy || [], small.healthy || []],
       ];
-      if (blocks.every(([, items]) => !items.length)) return empty('Below privacy floor');
-      return blocks.map(([label, items]) =>
-        '<div class="service-block"><div class="service-label">' + esc(label) + '</div>' + countRows(items, total, label !== 'Used') + '</div>'
+      if (blocks.every(([, items, names]) => !items.length && !names.length)) return empty('Below privacy floor');
+      return blocks.map(([label, items, names]) =>
+        '<div class="service-block"><div class="service-label">' + esc(label) + '</div>' + countRows(items, total, label !== 'Used', names) + '</div>'
       ).join('');
     }
 
@@ -334,10 +349,12 @@ const COMMUNITY_PAGE = `<!doctype html>
       const split = cohortSplit(weeks);
       if (!split) return empty('The split appears once a full week has closed');
       const total = Math.max(1, split.week.count || 1);
+      // A cohort below the floor is null; the week itself was published, so
+      // null here means fewer than 10.
       const rows = countRows([
-        { name: 'New', count: split.week.new_macs || 0 },
-        { name: 'Returning', count: split.week.returning_macs || 0 },
-        { name: 'Reactivated', count: split.week.reactivated_macs || 0 },
+        { name: 'New', count: split.week.new_macs },
+        { name: 'Returning', count: split.week.returning_macs },
+        { name: 'Reactivated', count: split.week.reactivated_macs },
       ], total);
       let note = '';
       if (split.week.returning_macs != null && split.prior) {
@@ -353,9 +370,11 @@ const COMMUNITY_PAGE = `<!doctype html>
       const max = Math.max(1, ...weeks.map((item) => item.count || 0));
       const bars = '<div class="bars">' + weeks.map((item) => {
         const height = Math.max(3, ((item.count || 0) / max) * 128);
-        const label = item.count == null ? '·' : String(item.count);
+        const label = item.count == null
+          ? (item.suppressed ? FLOOR_LABEL : '·')
+          : String(item.count);
         const note = item.count == null
-          ? ' · withheld or empty'
+          ? (item.suppressed ? ' · fewer than 10 Macs' : ' · empty')
           : (item.in_progress ? ' · still filling' : '');
         const cls = item.count == null
           ? ' bar-empty'
@@ -393,24 +412,26 @@ const COMMUNITY_PAGE = `<!doctype html>
       return 0;
     }
 
-    function versionHistogram(versions, total, release) {
+    function versionHistogram(published, total, release, hidden) {
+      const versions = published.concat((hidden || []).map((name) => ({ name, count: null })));
       if (!versions.length) return empty('Below privacy floor');
       const sorted = versions.slice().sort((lhs, rhs) => compareVersions(lhs.name, rhs.name));
-      const max = Math.max(1, ...sorted.map((item) => item.count));
+      const max = Math.max(1, ...sorted.map((item) => item.count || 0));
       const releaseVersion = release?.version || null;
       const onLatest = releaseVersion
         ? sorted.find((item) => item.name === releaseVersion)
         : null;
-      const covered = sorted.reduce((sum, item) => sum + item.count, 0);
-      const onLatestShare = onLatest && covered
+      const covered = sorted.reduce((sum, item) => sum + (item.count || 0), 0);
+      const onLatestShare = onLatest && onLatest.count != null && covered
         ? Math.round(onLatest.count / covered * 100)
         : null;
       const bars = '<div class="bars">' + sorted.map((item) => {
-        const height = Math.max(3, (item.count / max) * 128);
+        const height = Math.max(3, ((item.count || 0) / max) * 128);
         const isCurrent = releaseVersion != null && item.name === releaseVersion;
-        return '<div class="bar-wrap" title="' + esc(item.name) + ': ' + esc(item.count) + ' Macs' + (isCurrent ? ' · latest release' : '') + '">' +
-          '<div class="bar-value">' + esc(item.count) + '</div>' +
-          '<div class="bar' + (isCurrent ? ' bar-current' : '') + '" style="height:' + height + 'px"></div>' +
+        const value = item.count == null ? FLOOR_LABEL : item.count;
+        return '<div class="bar-wrap" title="' + esc(item.name) + ': ' + esc(value) + ' Macs' + (isCurrent ? ' · latest release' : '') + '">' +
+          '<div class="bar-value">' + esc(value) + '</div>' +
+          '<div class="bar' + (isCurrent ? ' bar-current' : '') + (item.count == null ? ' bar-empty' : '') + '" style="height:' + height + 'px"></div>' +
           '<div class="bar-label' + (isCurrent ? ' bar-label-current' : '') + '">' + esc(item.name) + '</div>' +
         '</div>';
       }).join('') + '</div>';
@@ -447,6 +468,8 @@ const COMMUNITY_PAGE = `<!doctype html>
       }
 
       const total = latest.reporting_macs;
+      const small = latest.suppressed_groups || {};
+      const totalLabel = total == null && latest.reporting_macs_suppressed ? FLOOR_LABEL : number(total);
       const delta = weekDelta(data.weekly_active_macs);
       const deltaLabel = delta == null
         ? 'Need two complete weeks'
@@ -457,7 +480,7 @@ const COMMUNITY_PAGE = `<!doctype html>
       const periodLabel = latest.in_progress ? latest.period + ' so far' : latest.period;
 
       document.querySelector('#stats').innerHTML =
-        '<div class="panel stat"><div class="label">Weekly active Macs</div><div class="value">' + esc(number(total)) + '</div><div class="sub">' + esc(periodLabel) + '</div></div>' +
+        '<div class="panel stat"><div class="label">Weekly active Macs</div><div class="value">' + esc(totalLabel) + '</div><div class="sub">' + esc(periodLabel) + '</div></div>' +
         '<div class="panel stat"><div class="label">Week-over-week</div><div class="value">' + esc(delta == null ? '—' : (delta > 0 ? '+' + delta : String(delta))) + '</div><div class="sub">' + esc(deltaLabel) + '</div></div>' +
         '<div class="panel stat"><div class="label">Latest release</div><div class="value">' + esc(releaseLabel) + '</div><div class="sub">' + esc(release?.published ? release.published.slice(0, 10) : 'update feed') + '</div></div>' +
         '<div class="panel stat"><div class="label">Top architecture</div><div class="value">' + esc(topArch?.name || '—') + '</div><div class="sub">' + esc(topArch ? topArch.count + ' Macs' : 'Below privacy floor') + '</div></div>';
@@ -465,13 +488,13 @@ const COMMUNITY_PAGE = `<!doctype html>
       document.querySelector('#body').innerHTML =
         panel('Weekly active Macs', 'ISO weeks · empty or withheld weeks stay on the axis', weeklyChart(data.weekly_active_macs || []), 3) +
         panel('New vs returning', 'last complete week · derived on each Mac, never joined across weeks', cohortPanel(data.weekly_active_macs || []), 3) +
-        panel('Version distribution', (release?.version ? ('histogram · latest ' + release.version + ' marked') : 'histogram · app version') + (latest.in_progress ? ' · week to date' : ''), versionHistogram(latest.versions || [], total, release), 3) +
-        panel('Architecture', 'CPU family', countRows(latest.architectures || [], total), 1) +
-        panel('macOS major', 'major version', countRows((latest.macos_majors || []).map((item) => ({ name: 'macOS ' + item.name, count: item.count })), total), 1) +
-        panel('Countries', 'Cloudflare edge geo · ISO code only, never an IP', countRows((latest.countries || []).map((item) => ({ name: countryName(item.name), count: item.count })), total), 1) +
-        panel('Services', 'enabled · used · healthy', servicePanel(latest.services || {}, total), 2) +
-        panel('Model family mix', 'average share among reporting Macs', shareRows(latest.model_shares || []), 1) +
-        panel('Feature adoption', 'share of reporting Macs with flag on', featureRows(latest.features || []), 3);
+        panel('Version distribution', (release?.version ? ('histogram · latest ' + release.version + ' marked') : 'histogram · app version') + (latest.in_progress ? ' · week to date' : ''), versionHistogram(latest.versions || [], total, release, small.versions), 3) +
+        panel('Architecture', 'CPU family', countRows(latest.architectures || [], total, false, small.architectures), 1) +
+        panel('macOS major', 'major version', countRows((latest.macos_majors || []).map((item) => ({ name: 'macOS ' + item.name, count: item.count })), total, false, small.macos_majors, (name) => 'macOS ' + name), 1) +
+        panel('Countries', 'Cloudflare edge geo · ISO code only, never an IP', countRows((latest.countries || []).map((item) => ({ name: countryName(item.name), count: item.count })), total, false, small.countries, countryName), 1) +
+        panel('Services', 'enabled · used · healthy', servicePanel(latest.services || {}, total, small.services), 2) +
+        panel('Model family mix', 'average share among reporting Macs', shareRows(latest.model_shares || [], small.model_shares), 1) +
+        panel('Feature adoption', 'share of reporting Macs with flag on', featureRows(latest.features || [], small.features), 3);
     }
 
     fetch('/v1/community')

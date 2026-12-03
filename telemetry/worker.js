@@ -25,7 +25,13 @@ const COHORT_COLUMNS = {
   reactivated: "reactivated_macs",
 };
 
-const COMMUNITY_MINIMUM_GROUP_SIZE = 1;
+// The privacy floor. No public response carries a count from 1 to 9: a
+// scalar below the floor publishes as null with `suppressed: true`, and a
+// named group below it leaves its list and is named under
+// `latest.suppressed_groups`, so clients can show "<10" without a number.
+// Groups are removed from the lists rather than nulled in place because
+// shipped Mac apps decode a list item's count as a non-optional Int.
+const COMMUNITY_MINIMUM_GROUP_SIZE = 10;
 // Raw batches and per-week dimension rollups expire on this window.
 // `telemetry_periods` does not — see the `scheduled` handler. Six months so a
 // breakdown can be compared against the same week two quarters back; the rows
@@ -144,6 +150,11 @@ function publicCount(count) {
   return count >= COMMUNITY_MINIMUM_GROUP_SIZE ? count : null;
 }
 
+/** True when a real group exists but is too small to publish. */
+function isSuppressed(count) {
+  return count > 0 && count < COMMUNITY_MINIMUM_GROUP_SIZE;
+}
+
 /** Marketing versions are always X.Y.Z; drop junk like "1" or "9.9.9". */
 function compareAppVersions(left, right) {
   const parts = (value) => String(value).split(".").map((part) => {
@@ -189,6 +200,19 @@ function sortByCount(rows) {
 
 function countedItems(rows) {
   return sortByCount(rows).map((row) => ({ name: row.name, count: row.count }));
+}
+
+/** Names of the groups below the floor, without their counts. */
+function suppressedNames(rows) {
+  return rows
+    .filter((row) => isSuppressed(row.count))
+    .map((row) => row.name)
+    .sort((lhs, rhs) => lhs.localeCompare(rhs));
+}
+
+/** Published items plus the names withheld under the floor. */
+function splitCounted(rows) {
+  return { items: countedItems(rows), suppressed: suppressedNames(rows) };
 }
 
 /** ISO week label for a UTC date, matching the Mac client's period format. */
@@ -239,6 +263,7 @@ function paddedWeeklyActive(observed, weeks = COMMUNITY_HISTORY_WEEKS) {
     return {
       period,
       count: row ? publicCount(row.count) : null,
+      suppressed: row ? isSuppressed(row.count) : false,
       in_progress: period === current,
       new_macs: row ? publicCount(row.new) : null,
       returning_macs: row ? publicCount(row.returning) : null,
@@ -249,7 +274,7 @@ function paddedWeeklyActive(observed, weeks = COMMUNITY_HISTORY_WEEKS) {
 
 async function batchColumnCounts(env, period, column) {
   if (column !== "architecture" && column !== "macos_major" && column !== "country") {
-    return [];
+    return { items: [], suppressed: [] };
   }
   const result = await env.DB.prepare(
     `SELECT CAST(${column} AS TEXT) AS item, COUNT(*) AS sample_count
@@ -259,7 +284,7 @@ async function batchColumnCounts(env, period, column) {
        AND ${column} != ''
      GROUP BY ${column}`
   ).bind(period).all();
-  return countedItems((result.results ?? []).map((row) => ({
+  return splitCounted((result.results ?? []).map((row) => ({
     name: String(row.item),
     count: Number(row.sample_count),
   })));
@@ -327,15 +352,17 @@ async function communityStats(env) {
      WHERE period = ?`
   ).bind(latest.period).all();
   const rows = dimensionsResult.results ?? [];
-  const versions = publishableAppVersions(
-    countedItems(dimensionRows(rows, "version", latest.period)),
-    release?.version ?? null,
-  );
-  const enabled = countedItems(
+  const maxVersion = release?.version ?? null;
+  const versionRows = dimensionRows(rows, "version", latest.period);
+  const versions = publishableAppVersions(countedItems(versionRows), maxVersion);
+  const suppressedVersions = publishableAppVersions(
+    suppressedNames(versionRows).map((name) => ({ name })), maxVersion,
+  ).map((row) => row.name);
+  const enabled = splitCounted(
     dimensionRows(rows, "provider_enabled", latest.period));
-  const used = countedItems(
+  const used = splitCounted(
     dimensionRows(rows, "provider_used", latest.period));
-  const healthy = countedItems(
+  const healthy = splitCounted(
     dimensionRows(rows, "provider_healthy", latest.period));
   // Prefer live batch columns for platform mix so weeks that predate the
   // macos_major dimension rollup still publish, and architecture stays aligned
@@ -345,7 +372,9 @@ async function communityStats(env) {
     batchColumnCounts(env, latest.period, "macos_major"),
     batchColumnCounts(env, latest.period, "country"),
   ]);
-  const modelShares = dimensionRows(rows, "model_share", latest.period)
+  const modelRows = dimensionRows(rows, "model_share", latest.period);
+  const featureRows = dimensionRows(rows, "feature", latest.period);
+  const modelShares = modelRows
     .filter((row) => row.count >= COMMUNITY_MINIMUM_GROUP_SIZE)
     .map((row) => ({
       name: row.name,
@@ -356,7 +385,7 @@ async function communityStats(env) {
       if (lhs.share !== rhs.share) return rhs.share - lhs.share;
       return lhs.name.localeCompare(rhs.name);
     });
-  const features = dimensionRows(rows, "feature", latest.period)
+  const features = featureRows
     .filter((row) => row.count >= COMMUNITY_MINIMUM_GROUP_SIZE)
     .map((row) => ({
       name: row.name,
@@ -376,14 +405,29 @@ async function communityStats(env) {
       // Everything under `latest` is week to date while this is true.
       in_progress: latest.period === isoWeekPeriod(new Date()),
       reporting_macs: publicCount(latest.count),
+      reporting_macs_suppressed: isSuppressed(latest.count),
       versions,
-      architectures,
-      macos_majors: macosMajors,
-      countries,
+      architectures: architectures.items,
+      macos_majors: macosMajors.items,
+      countries: countries.items,
       services: {
-        enabled,
-        used,
-        healthy,
+        enabled: enabled.items,
+        used: used.items,
+        healthy: healthy.items,
+      },
+      // Groups that exist but sit below the floor: names only, shown as "<10".
+      suppressed_groups: {
+        versions: suppressedVersions,
+        architectures: architectures.suppressed,
+        macos_majors: macosMajors.suppressed,
+        countries: countries.suppressed,
+        services: {
+          enabled: enabled.suppressed,
+          used: used.suppressed,
+          healthy: healthy.suppressed,
+        },
+        model_shares: suppressedNames(modelRows),
+        features: suppressedNames(featureRows),
       },
       model_shares: modelShares.map((row) => ({
         name: row.name,
@@ -517,20 +561,44 @@ export default {
    * a month. Deleting it was why the chart could never show more than five
    * weeks.
    */
-  async scheduled(_event, env) {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(pruneExpired(env, event?.cron ?? null));
+  },
+};
+
+async function pruneExpired(env, cron) {
+  const window = `-${COMMUNITY_WINDOW_DAYS} days`;
+  try {
     const expired = await env.DB.prepare(
       `SELECT period FROM telemetry_periods
        WHERE last_received_at < datetime('now', ?)`
-    ).bind(`-${COMMUNITY_WINDOW_DAYS} days`).all();
+    ).bind(window).all();
     const periods = (expired.results ?? []).map((row) => row.period);
+    let dimensions = 0;
     if (periods.length > 0) {
-      await env.DB.prepare(
+      const result = await env.DB.prepare(
         `DELETE FROM telemetry_dimensions
          WHERE period IN (${periods.map(() => "?").join(",")})`
       ).bind(...periods).run();
+      dimensions = result.meta?.changes ?? 0;
     }
-    await env.DB.prepare(
+    const batches = await env.DB.prepare(
       "DELETE FROM telemetry_batches WHERE received_at < datetime('now', ?)"
-    ).bind(`-${COMMUNITY_WINDOW_DAYS} days`).run();
-  },
-};
+    ).bind(window).run();
+    console.log(JSON.stringify({
+      event: "telemetry_prune",
+      cron,
+      window_days: COMMUNITY_WINDOW_DAYS,
+      expired_periods: periods.length,
+      dimensions_deleted: dimensions,
+      batches_deleted: batches.meta?.changes ?? 0,
+    }));
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "telemetry_prune_failed",
+      cron,
+      error: String(error?.message ?? error),
+    }));
+    throw error;
+  }
+}
