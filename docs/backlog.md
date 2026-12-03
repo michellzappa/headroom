@@ -26,9 +26,8 @@ Bonjour, config read, byte cache and `/health`, with every source proxying to
 the Python host on a second port. It is a bigger commitment than the split and
 it is the one that ends somewhere.
 
-Phase 0 residue, whichever way that goes: `contract`, `machines` and
-`services_order` are absent from `demo_usage.json`, so no test asserts them
-against the floor CI actually gets.
+The host does not serve `services_order` in `/usage`. It is a legacy POST
+input, so it does not belong in `demo_usage.json`.
 
 ## Structural
 
