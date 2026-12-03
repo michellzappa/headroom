@@ -55,9 +55,12 @@ struct HeadroomTelemetryBatch: Codable, Equatable, Sendable {
     }
 }
 
-/// The public, privacy-thresholded Community Pulse contract. Counts are nil
-/// when fewer than five Macs contributed, so the app cannot turn a tiny group
-/// into an identifying fact.
+/// The public, privacy-thresholded Community Pulse contract. No count from 1
+/// to 9 is ever published, so the app cannot turn a tiny group into an
+/// identifying fact. A scalar below the floor is nil with a `suppressed` flag;
+/// a named group below it leaves its list and is named in `suppressedGroups`.
+/// Every field added for the floor is optional, so this decodes against an
+/// older Worker too.
 struct HeadroomCommunityStats: Decodable, Sendable {
     struct Privacy: Decodable, Sendable {
         let minimumGroupSize: Int
@@ -70,6 +73,8 @@ struct HeadroomCommunityStats: Decodable, Sendable {
     struct WeeklyActive: Decodable, Identifiable, Sendable {
         let period: String
         let count: Int?
+        /// Macs reported this week, but fewer than the floor. Show "<10".
+        let suppressed: Bool
         /// The week is still filling. A Mac reports once per ISO week at its
         /// first launch inside it, so this count keeps rising until Sunday and
         /// must not be differenced against a week that closed.
@@ -85,7 +90,7 @@ struct HeadroomCommunityStats: Decodable, Sendable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case period, count
+            case period, count, suppressed
             case inProgress = "in_progress"
             case newMacs = "new_macs"
             case returningMacs = "returning_macs"
@@ -95,6 +100,7 @@ struct HeadroomCommunityStats: Decodable, Sendable {
         init(
             period: String,
             count: Int?,
+            suppressed: Bool = false,
             inProgress: Bool = false,
             newMacs: Int? = nil,
             returningMacs: Int? = nil,
@@ -102,6 +108,7 @@ struct HeadroomCommunityStats: Decodable, Sendable {
         ) {
             self.period = period
             self.count = count
+            self.suppressed = suppressed
             self.inProgress = inProgress
             self.newMacs = newMacs
             self.returningMacs = returningMacs
@@ -115,6 +122,8 @@ struct HeadroomCommunityStats: Decodable, Sendable {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             period = try container.decode(String.self, forKey: .period)
             count = try container.decodeIfPresent(Int.self, forKey: .count)
+            suppressed = try container.decodeIfPresent(
+                Bool.self, forKey: .suppressed) ?? false
             inProgress = try container.decodeIfPresent(
                 Bool.self, forKey: .inProgress) ?? false
             newMacs = try container.decodeIfPresent(Int.self, forKey: .newMacs)
@@ -157,11 +166,86 @@ struct HeadroomCommunityStats: Decodable, Sendable {
         let healthy: [CountedItem]
     }
 
+    /// Names of groups that exist but sit below the privacy floor. They carry
+    /// no count; the app shows them as "<10".
+    struct SuppressedGroups: Decodable, Sendable {
+        struct ServiceNames: Decodable, Sendable {
+            let enabled: [String]
+            let used: [String]
+            let healthy: [String]
+
+            static let empty = ServiceNames(enabled: [], used: [], healthy: [])
+
+            init(enabled: [String], used: [String], healthy: [String]) {
+                self.enabled = enabled
+                self.used = used
+                self.healthy = healthy
+            }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                enabled = try container.decodeIfPresent([String].self, forKey: .enabled) ?? []
+                used = try container.decodeIfPresent([String].self, forKey: .used) ?? []
+                healthy = try container.decodeIfPresent([String].self, forKey: .healthy) ?? []
+            }
+
+            enum CodingKeys: String, CodingKey {
+                case enabled, used, healthy
+            }
+        }
+
+        let versions: [String]
+        let architectures: [String]
+        let macosMajors: [String]
+        let countries: [String]
+        let services: ServiceNames
+        let modelShares: [String]
+        let features: [String]
+
+        static let empty = SuppressedGroups()
+
+        var isEmpty: Bool {
+            versions.isEmpty && architectures.isEmpty && macosMajors.isEmpty
+                && countries.isEmpty && services.enabled.isEmpty
+                && services.used.isEmpty && services.healthy.isEmpty
+                && modelShares.isEmpty && features.isEmpty
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case versions, architectures, countries, services, features
+            case macosMajors = "macos_majors"
+            case modelShares = "model_shares"
+        }
+
+        private init() {
+            versions = []
+            architectures = []
+            macosMajors = []
+            countries = []
+            services = .empty
+            modelShares = []
+            features = []
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            versions = try container.decodeIfPresent([String].self, forKey: .versions) ?? []
+            architectures = try container.decodeIfPresent([String].self, forKey: .architectures) ?? []
+            macosMajors = try container.decodeIfPresent([String].self, forKey: .macosMajors) ?? []
+            countries = try container.decodeIfPresent([String].self, forKey: .countries) ?? []
+            services = try container.decodeIfPresent(ServiceNames.self, forKey: .services) ?? .empty
+            modelShares = try container.decodeIfPresent([String].self, forKey: .modelShares) ?? []
+            features = try container.decodeIfPresent([String].self, forKey: .features) ?? []
+        }
+    }
+
     struct Latest: Decodable, Sendable {
         let period: String
         /// Every breakdown below is week to date while this is true.
         let inProgress: Bool
         let reportingMacs: Int?
+        /// Macs reported, but fewer than the floor. Show "<10".
+        let reportingMacsSuppressed: Bool
         let versions: [CountedItem]
         let architectures: [CountedItem]
         let macosMajors: [CountedItem]
@@ -169,11 +253,14 @@ struct HeadroomCommunityStats: Decodable, Sendable {
         let services: Services
         let modelShares: [ModelShare]
         let features: [Feature]
+        let suppressedGroups: SuppressedGroups
 
         enum CodingKeys: String, CodingKey {
             case period
             case inProgress = "in_progress"
             case reportingMacs = "reporting_macs"
+            case reportingMacsSuppressed = "reporting_macs_suppressed"
+            case suppressedGroups = "suppressed_groups"
             case versions
             case architectures
             case macosMajors = "macos_majors"
@@ -189,6 +276,10 @@ struct HeadroomCommunityStats: Decodable, Sendable {
             inProgress = try container.decodeIfPresent(
                 Bool.self, forKey: .inProgress) ?? false
             reportingMacs = try container.decodeIfPresent(Int.self, forKey: .reportingMacs)
+            reportingMacsSuppressed = try container.decodeIfPresent(
+                Bool.self, forKey: .reportingMacsSuppressed) ?? false
+            suppressedGroups = try container.decodeIfPresent(
+                SuppressedGroups.self, forKey: .suppressedGroups) ?? .empty
             versions = try container.decodeIfPresent([CountedItem].self, forKey: .versions) ?? []
             architectures = try container.decodeIfPresent([CountedItem].self, forKey: .architectures) ?? []
             macosMajors = try container.decodeIfPresent([CountedItem].self, forKey: .macosMajors) ?? []

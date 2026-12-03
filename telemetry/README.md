@@ -37,8 +37,13 @@ during local testing.
 
 The public Community Pulse is served at
 `https://headroom-telemetry.mz-508.workers.dev/community`. Its JSON source is
-`/v1/community`. Only rollups meeting the minimum group size are published;
-raw batches are never exposed.
+`/v1/community`. Only rollups meeting the minimum group size (10 Macs) are
+published; a smaller group shows as `<10` and raw batches are never exposed.
+
+`wrangler.toml` carries a daily cron (`17 3 * * *`) that calls the
+`scheduled` handler, which deletes raw batches and per-week breakdowns older
+than 180 days and logs the counts. See
+[`docs/telemetry.md`](../docs/telemetry.md).
 
 ## Local smoke test
 

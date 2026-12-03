@@ -111,7 +111,9 @@ extension SettingsView {
                 telemetryMetric(
                     HeadroomCopy.telemetryWeeklyActive,
                     value: latest.reportingMacs.map(String.init)
-                        ?? HeadroomCopy.telemetryCommunityGrowing,
+                        ?? (latest.reportingMacsSuppressed
+                            ? HeadroomCopy.telemetryBelowFloor
+                            : HeadroomCopy.telemetryCommunityGrowing),
                     detail: latestIsPartial(latest)
                         ? "\(latest.period) \(HeadroomCopy.telemetryWeekToDate)"
                         : latest.period
@@ -148,6 +150,7 @@ extension SettingsView {
             communityCohortChart(stats.weeklyActiveMacs)
             communityVersionHistogram(
                 latest.versions,
+                suppressed: latest.suppressedGroups.versions,
                 release: stats.latestRelease?.version
             )
 
@@ -159,39 +162,40 @@ extension SettingsView {
                latest.services.used.isEmpty,
                latest.services.healthy.isEmpty,
                latest.modelShares.isEmpty,
-               latest.features.isEmpty {
+               latest.features.isEmpty,
+               latest.suppressedGroups.isEmpty {
                 Text(HeadroomCopy.telemetryCommunityThreshold)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
+                let small = latest.suppressedGroups
                 communityCountRows(
                     HeadroomCopy.telemetryArchitectureMix,
-                    items: latest.architectures,
+                    items: CommunityPulseRow.rows(
+                        latest.architectures, suppressed: small.architectures),
                     total: latest.reportingMacs
                 )
                 communityCountRows(
                     HeadroomCopy.telemetryMacOSMix,
-                    items: latest.macosMajors.map {
-                        HeadroomCommunityStats.CountedItem(
-                            name: "macOS \($0.name)",
-                            count: $0.count
-                        )
-                    },
+                    items: CommunityPulseRow.rows(
+                        latest.macosMajors, suppressed: small.macosMajors
+                    ) { "macOS \($0)" },
                     total: latest.reportingMacs
                 )
                 communityCountRows(
                     HeadroomCopy.telemetryCountryMix,
-                    items: latest.countries.map {
-                        HeadroomCommunityStats.CountedItem(
-                            name: telemetryCountryName($0.name),
-                            count: $0.count
-                        )
-                    },
+                    items: CommunityPulseRow.rows(
+                        latest.countries, suppressed: small.countries
+                    ) { telemetryCountryName($0) },
                     total: latest.reportingMacs
                 )
-                communityServiceSections(latest.services, total: latest.reportingMacs)
-                communityModelRows(latest.modelShares)
-                communityFeatureRows(latest.features)
+                communityServiceSections(
+                    latest.services,
+                    suppressed: small.services,
+                    total: latest.reportingMacs
+                )
+                communityModelRows(latest.modelShares, suppressed: small.modelShares)
+                communityFeatureRows(latest.features, suppressed: small.features)
             }
         }
     }
@@ -217,7 +221,7 @@ extension SettingsView {
                     VStack(spacing: 4) {
                         Text(
                             week.count.map(String.init)
-                                ?? "·"
+                                ?? (week.suppressed ? HeadroomCopy.telemetryBelowFloor : "·")
                         )
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
@@ -273,7 +277,9 @@ extension SettingsView {
                             value: Double(value ?? 0),
                             total: Double(total)
                         )
-                        Text(value.map(String.init) ?? "·")
+                        // The week itself was published, so a nil cohort is
+                        // one the Worker held back under the floor.
+                        Text(value.map(String.init) ?? HeadroomCopy.telemetryBelowFloor)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 32, alignment: .trailing)
@@ -298,18 +304,20 @@ extension SettingsView {
     @ViewBuilder
     func communityVersionHistogram(
         _ versions: [HeadroomCommunityStats.CountedItem],
+        suppressed: [String],
         release: String?
     ) -> some View {
-        if versions.isEmpty {
+        let rows = CommunityPulseRow.rows(versions, suppressed: suppressed)
+        if rows.isEmpty {
             EmptyView()
         } else {
-            let sorted = versions.sorted {
+            let sorted = rows.sorted {
                 communityVersionCompare($0.name, $1.name) == .orderedAscending
             }
-            let maximum = max(1, sorted.map(\.count).max() ?? 1)
-            let covered = sorted.reduce(0) { $0 + $1.count }
+            let maximum = max(1, sorted.compactMap(\.count).max() ?? 1)
+            let covered = sorted.reduce(0) { $0 + ($1.count ?? 0) }
             let onLatest = release.flatMap { target in
-                sorted.first { $0.name == target }
+                sorted.first { $0.name == target && $0.count != nil }
             }
             VStack(alignment: .leading, spacing: 7) {
                 Text(HeadroomCopy.telemetryVersionDistribution)
@@ -318,18 +326,20 @@ extension SettingsView {
                     ForEach(sorted) { item in
                         let isCurrent = item.name == release
                         VStack(spacing: 4) {
-                            Text("\(item.count)")
+                            Text(item.label)
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.tertiary)
                             RoundedRectangle(cornerRadius: 2)
                                 .fill(
-                                    Color.primary.opacity(isCurrent ? 0.85 : 0.45)
+                                    item.count == nil
+                                        ? Color.primary.opacity(0.12)
+                                        : Color.primary.opacity(isCurrent ? 0.85 : 0.45)
                                 )
                                 .frame(
                                     maxWidth: .infinity,
                                     minHeight: 3,
                                     maxHeight: 88 * CGFloat(
-                                        Double(item.count) / Double(maximum)
+                                        Double(item.count ?? 0) / Double(maximum)
                                     )
                                 )
                             Text(item.name)
@@ -349,7 +359,7 @@ extension SettingsView {
                 .frame(height: 118, alignment: .bottom)
                 if let release {
                     let share = onLatest.map {
-                        covered > 0 ? Int((Double($0.count) / Double(covered) * 100).rounded()) : 0
+                        covered > 0 ? Int((Double($0.count ?? 0) / Double(covered) * 100).rounded()) : 0
                     }
                     Text(
                         share.map {
@@ -402,7 +412,7 @@ extension SettingsView {
     @ViewBuilder
     func communityCountRows(
         _ title: String,
-        items: [HeadroomCommunityStats.CountedItem],
+        items: [CommunityPulseRow],
         total: Int?
     ) -> some View {
         if items.isEmpty { EmptyView() } else {
@@ -416,10 +426,10 @@ extension SettingsView {
                             .frame(width: 80, alignment: .leading)
                             .lineLimit(1)
                         telemetryBar(
-                            value: Double(item.count),
-                            total: Double(max(total ?? item.count, 1))
+                            value: Double(item.count ?? 0),
+                            total: Double(max(total ?? item.count ?? 1, 1))
                         )
-                        Text("\(item.count)")
+                        Text(item.label)
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 32, alignment: .trailing)
@@ -432,12 +442,16 @@ extension SettingsView {
     @ViewBuilder
     func communityServiceSections(
         _ services: HeadroomCommunityStats.Services,
+        suppressed: HeadroomCommunityStats.SuppressedGroups.ServiceNames,
         total: Int?
     ) -> some View {
-        let sections: [(String, [HeadroomCommunityStats.CountedItem])] = [
-            (HeadroomCopy.telemetryServicesEnabled, services.enabled),
-            (HeadroomCopy.telemetryServicesUsed, services.used),
-            (HeadroomCopy.telemetryServicesHealthy, services.healthy),
+        let sections: [(String, [CommunityPulseRow])] = [
+            (HeadroomCopy.telemetryServicesEnabled,
+             CommunityPulseRow.rows(services.enabled, suppressed: suppressed.enabled)),
+            (HeadroomCopy.telemetryServicesUsed,
+             CommunityPulseRow.rows(services.used, suppressed: suppressed.used)),
+            (HeadroomCopy.telemetryServicesHealthy,
+             CommunityPulseRow.rows(services.healthy, suppressed: suppressed.healthy)),
         ]
         if sections.allSatisfy(\.1.isEmpty) {
             EmptyView()
@@ -458,11 +472,11 @@ extension SettingsView {
                                         .frame(width: 80, alignment: .leading)
                                         .lineLimit(1)
                                     telemetryBar(
-                                        value: Double(item.count),
-                                        total: Double(max(total ?? item.count, 1)),
+                                        value: Double(item.count ?? 0),
+                                        total: Double(max(total ?? item.count ?? 1, 1)),
                                         fillOpacity: 0.4
                                     )
-                                    Text("\(item.count)")
+                                    Text(item.label)
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                         .frame(width: 32, alignment: .trailing)
@@ -477,9 +491,10 @@ extension SettingsView {
 
     @ViewBuilder
     func communityModelRows(
-        _ items: [HeadroomCommunityStats.ModelShare]
+        _ items: [HeadroomCommunityStats.ModelShare],
+        suppressed: [String]
     ) -> some View {
-        if items.isEmpty { EmptyView() } else {
+        if items.isEmpty && suppressed.isEmpty { EmptyView() } else {
             VStack(alignment: .leading, spacing: 7) {
                 Text(HeadroomCopy.telemetryModelMix)
                     .font(.callout.weight(.medium))
@@ -500,15 +515,23 @@ extension SettingsView {
                             .frame(width: 40, alignment: .trailing)
                     }
                 }
+                ForEach(suppressed, id: \.self) { name in
+                    let parts = name.split(separator: ":").map(String.init)
+                    let label = parts.count > 1
+                        ? "\(telemetryDisplayName(parts[0])) · \(telemetryDisplayName(parts[1]))"
+                        : telemetryDisplayName(name)
+                    communityBelowFloorRow(label, nameWidth: 110)
+                }
             }
         }
     }
 
     @ViewBuilder
     func communityFeatureRows(
-        _ items: [HeadroomCommunityStats.Feature]
+        _ items: [HeadroomCommunityStats.Feature],
+        suppressed: [String]
     ) -> some View {
-        if items.isEmpty { EmptyView() } else {
+        if items.isEmpty && suppressed.isEmpty { EmptyView() } else {
             VStack(alignment: .leading, spacing: 7) {
                 Text(HeadroomCopy.telemetryFeatureAdoption)
                     .font(.callout.weight(.medium))
@@ -525,7 +548,26 @@ extension SettingsView {
                             .frame(width: 40, alignment: .trailing)
                     }
                 }
+                ForEach(suppressed, id: \.self) { name in
+                    communityBelowFloorRow(telemetryDisplayName(name), nameWidth: 110)
+                }
             }
+        }
+    }
+
+    /// A group that exists but sits below the privacy floor: a name, an empty
+    /// track, and "<10" instead of a number.
+    func communityBelowFloorRow(_ label: String, nameWidth: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.caption)
+                .frame(width: nameWidth, alignment: .leading)
+                .lineLimit(1)
+            telemetryBar(value: 0, total: 1)
+            Text(HeadroomCopy.telemetryBelowFloor)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 40, alignment: .trailing)
         }
     }
 
@@ -917,5 +959,28 @@ extension SettingsView {
 
     func telemetryCountryName(_ code: String) -> String {
         Locale.current.localizedString(forRegionCode: code) ?? code
+    }
+}
+
+/// One Community Pulse row: a published count, or a group the Worker held
+/// back under the privacy floor (`count == nil`, shown as "<10").
+struct CommunityPulseRow: Identifiable {
+    let name: String
+    let count: Int?
+
+    var id: String { name }
+
+    var label: String {
+        count.map(String.init) ?? HeadroomCopy.telemetryBelowFloor
+    }
+
+    /// Published items first, in the Worker's order, then the held-back names.
+    static func rows(
+        _ items: [HeadroomCommunityStats.CountedItem],
+        suppressed: [String],
+        name: (String) -> String = { $0 }
+    ) -> [CommunityPulseRow] {
+        items.map { CommunityPulseRow(name: name($0.name), count: $0.count) }
+            + suppressed.map { CommunityPulseRow(name: name($0), count: nil) }
     }
 }

@@ -98,6 +98,16 @@ Deleting `telemetry_periods` on the batch schedule was the earlier behaviour,
 and with a 30-day window it capped the weekly chart at about five bars,
 forever.
 
+**The prune runs once a day** from the Worker's `scheduled` handler, on the
+cron in `telemetry/wrangler.toml` (`17 3 * * *`, UTC). Until December 2026 the
+file had no `[triggers]` block, so Cloudflare never called the handler and
+nothing expired. Each run logs one JSON line, `telemetry_prune`, with the
+number of expired periods, dimension rows and batches it deleted. A failed run
+logs `telemetry_prune_failed` with the error. Read them with
+`npx wrangler tail headroom-telemetry` or in the Worker's logs on the
+dashboard. Confirm the trigger with `npx wrangler triggers` or the Worker's
+Settings → Triggers.
+
 ## Implementation
 
 Schema **2**. The client contract lives in
@@ -154,9 +164,31 @@ The public Community Pulse is a read-only aggregate view at the Worker’s
 - service adoption in three lanes — enabled, used, and healthy;
 - model-family shares and coarse feature adoption.
 
-It never publishes raw rows. Empty groups stay withheld; any group with at
-least one contributing Mac is published. The floor used to be five while the
-community was still tiny; it is one now so early signal shows.
+It never publishes raw rows, and **no public count is ever between 1 and 9.**
+The privacy floor is 10 Macs (`privacy.minimum_group_size`). On a small
+install base a group of one can identify one Mac, so the Worker applies the
+floor before it writes the response:
+
+- A scalar count below the floor is `null` with a flag: a week entry gets
+  `"suppressed": true`, and `latest` gets `"reporting_macs_suppressed": true`.
+  A week with no reports at all stays `null` with `"suppressed": false`.
+- A cohort count (`new_macs`, `returning_macs`, `reactivated_macs`) below the
+  floor is `null`. The week's own count is published, so clients read that
+  `null` as `<10`.
+- A named group below the floor (a version, a country, a service, a model
+  family, a feature) leaves its list and is named under
+  `latest.suppressed_groups`, with no count. Model shares and feature adoption
+  are percentages over that group, so they follow the group's size, not the
+  percentage.
+- Clients show every held-back value as `<10`: the page, the Mac Settings pane.
+
+Groups leave their list rather than carrying `count: null` because Mac builds
+up to 2.4.x decode a list item's `count` as a required integer. A `null` there
+would fail the whole document and blank the pane. Those builds just show fewer
+rows.
+
+The floor was five at first, then one so early signal showed. One is what this
+section replaces.
 
 **The newest week is always partial.** A Mac reports once per ISO week, at its
 first launch inside that week, so the newest count fills over seven days. The
