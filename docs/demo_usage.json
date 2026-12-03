@@ -1,4 +1,5 @@
 {
+  "contract": 1,
   "updated": "2026-07-25T14:32:00+0200",
   "plan": "Max 5x",
   "quota_ok": true,
@@ -1960,5 +1961,39 @@
     "samples": 64,
     "headline": "8% behind pace",
     "verdict": "behind"
-  }
+  },
+  "machines": [
+    {
+      "id": "demo-mac-1",
+      "name": "This Mac",
+      "self": true,
+      "age_s": 0,
+      "stale": false,
+      "host_version": "2.4.1",
+      "providers": [
+        {"id": "claude", "title": "Claude", "pct": 63.0, "accent": "#D97757"},
+        {"id": "codex", "title": "Codex", "pct": 72.0, "accent": "#10A37F"},
+        {"id": "cursor", "title": "Cursor", "pct": 34.0, "accent": "#789BC8"}
+      ],
+      "servers": 2,
+      "attention_open": 1,
+      "attention_top": "Codex is near its weekly limit",
+      "board": true
+    },
+    {
+      "id": "demo-mac-2",
+      "name": "Studio Mac",
+      "self": false,
+      "age_s": 240,
+      "stale": false,
+      "host_version": "2.4.1",
+      "providers": [
+        {"id": "claude", "title": "Claude", "pct": 48.0, "accent": "#D97757"},
+        {"id": "cursor", "title": "Cursor", "pct": 21.0, "accent": "#789BC8"}
+      ],
+      "servers": 1,
+      "attention_open": 0,
+      "board": false
+    }
+  ]
 }
