@@ -3,6 +3,16 @@
 Conventions and traps for anyone — human or agent — changing this repo.
 Several agents often work here at once, which is what most of this is about.
 
+## Factory runs
+
+The unattended factory run on this repo follows the house rules in
+[michellzappa/factory](https://github.com/michellzappa/factory).
+[RUN.md](https://github.com/michellzappa/factory/blob/main/RUN.md) is the
+procedure, for any harness.
+[targets/headroom.md](https://github.com/michellzappa/factory/blob/main/targets/headroom.md)
+is the playbook for this repo. A rule that is wrong is a PR on the factory
+repo, not an edit here.
+
 ## Build
 
 XcodeGen owns the project. Never hand-edit `macos/Headroom.xcodeproj`; edit
