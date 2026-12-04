@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// The popover shell: header, semantic mode switcher, footer, and the stack of
-/// sections. Provider selection stays inside Usage, matching the iPhone's
-/// Usage → provider detail relationship.
+/// The popover shell: header, semantic mode switcher (with the Usage provider
+/// switcher pinned beneath it), footer, and the stack of sections. Provider
+/// selection stays inside Usage, matching the iPhone's Usage → provider detail
+/// relationship.
 /// Each section owns its own rendering and preferences — see QuotaSection,
 /// ActivitySection, SupabaseSection, ServersSection, BuildsSection.
 struct DashboardView: View {
@@ -36,6 +37,12 @@ struct DashboardView: View {
         selectedMode == .overview
     }
 
+    private static let scrollTopID = "dashboard-scroll-top"
+
+    private var showsPinnedProviderSwitcher: Bool {
+        !needsSetup && selectedMode == .overview && serviceDetail == nil
+    }
+
     /// The setup card is for "there is no host to talk to", not "the last call
     /// failed". `errorMessage` collects every failure in the app — a refused
     /// server stop, one flaky poll — and keying off it threw the whole
@@ -54,93 +61,108 @@ struct DashboardView: View {
             if !needsSetup {
                 modeSwitcher
             }
+            if showsPinnedProviderSwitcher {
+                providerSwitcher
+            }
             Divider()
             if let serviceDetail {
                 serviceDetailPane(serviceDetail)
             } else {
-                ScrollView {
-                    VStack(spacing: 16) {
-                        if needsSetup {
-                            SetupView(store: store) {
-                                Task { await store.refresh() }
-                            }
-                        } else {
-                            if let skew = store.hostSkew {
-                                HostSkewBanner(skew: skew, store: store)
-                            }
-                            if selectedMode == .attention {
-                                AttentionSection(
-                                    store: store,
-                                    selection: $serviceDetail
-                                )
-                            } else if selectedMode == .activity {
-                                let blocks = IntegrationWatch.activityBlocks(
-                                    from: store.snapshot.integrationsOrder
-                                        ?? store.snapshot.servicesOrder
-                                )
-                                ForEach(blocks) { watch in
-                                    activityBlock(watch, blocks: blocks)
-                                }
-                                MachinesSection(machines: store.snapshot.peerMachines)
-                            } else {
-                                providerSwitcher
-                                if selectedDashboardRaw == DashboardSelection.overview {
-                                    QuotaOverviewCard(snapshot: store.snapshot) { providerID in
-                                        selectedProviderRaw = providerID
-                                        selectedDashboardRaw = providerID
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            Color.clear
+                                .frame(height: 0)
+                                .id(Self.scrollTopID)
+                            VStack(spacing: 16) {
+                                if needsSetup {
+                                    SetupView(store: store) {
+                                        Task { await store.refresh() }
                                     }
-                                    OverviewBurndownCard(snapshot: store.snapshot)
-                                    DailyBurnCard(
-                                        days: store.snapshot.byDay ?? [],
-                                        providerIDs: visibleProviders.map(\.id),
-                                        tintFor: store.snapshot.tint(forProviderID:)
-                                    )
-                                    ActivityHistoryCard(
-                                        history: store.snapshot.activityHistory
-                                    )
-                                    SpendCard(
-                                        history: store.snapshot.history,
-                                        today: store.snapshot.today
-                                    )
                                 } else {
-                                    let providerID = selectedDashboardRaw
-                                    let meter = store.snapshot.meter(
-                                        forProviderID: providerID)
-                                    let provider = store.snapshot
-                                        .codingQuotaProviders
-                                        .first { $0.id == providerID }
-                                    ProviderQuotaCard(
-                                        meter: meter,
-                                        subscriptionPricing: provider?
-                                            .subscriptionPricing,
-                                        claudeStatus: providerID == "claude"
-                                            ? store.snapshot.claudeStatusIfEnabled
-                                            : nil,
-                                        todayBurn: store.snapshot.byDay?
-                                            .last?
-                                            .burn(forProviderID: providerID),
-                                        tint: store.snapshot.tint(
-                                            forProviderID: providerID)
-                                    )
-                                    // Window burndown only — balance providers
-                                    // live on Activity, not Usage tabs.
-                                    if provider != nil {
-                                        BurndownCard(
-                                            providerID: providerID,
-                                            rings: store.snapshot.burndownRings(
-                                                forProviderID: providerID),
-                                            tint: store.snapshot.tint(
-                                                forProviderID: providerID),
-                                            resetNoteURL: provider?
-                                                .resetNoteURL
-                                                .flatMap(URL.init(string:))
+                                    if let skew = store.hostSkew {
+                                        HostSkewBanner(skew: skew, store: store)
+                                    }
+                                    if selectedMode == .attention {
+                                        AttentionSection(
+                                            store: store,
+                                            selection: $serviceDetail
                                         )
+                                    } else if selectedMode == .activity {
+                                        let blocks = IntegrationWatch.activityBlocks(
+                                            from: store.snapshot.integrationsOrder
+                                                ?? store.snapshot.servicesOrder
+                                        )
+                                        ForEach(blocks) { watch in
+                                            activityBlock(watch, blocks: blocks)
+                                        }
+                                        MachinesSection(machines: store.snapshot.peerMachines)
+                                    } else {
+                                        if selectedDashboardRaw == DashboardSelection.overview {
+                                            QuotaOverviewCard(snapshot: store.snapshot) { providerID in
+                                                selectedProviderRaw = providerID
+                                                selectedDashboardRaw = providerID
+                                            }
+                                            OverviewBurndownCard(snapshot: store.snapshot)
+                                            DailyBurnCard(
+                                                days: store.snapshot.byDay ?? [],
+                                                providerIDs: visibleProviders.map(\.id),
+                                                tintFor: store.snapshot.tint(forProviderID:)
+                                            )
+                                            ActivityHistoryCard(
+                                                history: store.snapshot.activityHistory
+                                            )
+                                            SpendCard(
+                                                history: store.snapshot.history,
+                                                today: store.snapshot.today
+                                            )
+                                        } else {
+                                            let providerID = selectedDashboardRaw
+                                            let meter = store.snapshot.meter(
+                                                forProviderID: providerID)
+                                            let provider = store.snapshot
+                                                .codingQuotaProviders
+                                                .first { $0.id == providerID }
+                                            ProviderQuotaCard(
+                                                meter: meter,
+                                                subscriptionPricing: provider?
+                                                    .subscriptionPricing,
+                                                claudeStatus: providerID == "claude"
+                                                    ? store.snapshot.claudeStatusIfEnabled
+                                                    : nil,
+                                                todayBurn: store.snapshot.byDay?
+                                                    .last?
+                                                    .burn(forProviderID: providerID),
+                                                tint: store.snapshot.tint(
+                                                    forProviderID: providerID)
+                                            )
+                                            // Window burndown only — balance providers
+                                            // live on Activity, not Usage tabs.
+                                            if provider != nil {
+                                                BurndownCard(
+                                                    providerID: providerID,
+                                                    rings: store.snapshot.burndownRings(
+                                                        forProviderID: providerID),
+                                                    tint: store.snapshot.tint(
+                                                        forProviderID: providerID),
+                                                    resetNoteURL: provider?
+                                                        .resetNoteURL
+                                                        .flatMap(URL.init(string:))
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
+                            .padding(16)
                         }
                     }
-                    .padding(16)
+                    .onChange(of: selectedModeRaw) { _, _ in
+                        proxy.scrollTo(Self.scrollTopID, anchor: .top)
+                    }
+                    .onChange(of: selectedDashboardRaw) { _, _ in
+                        proxy.scrollTo(Self.scrollTopID, anchor: .top)
+                    }
                 }
             }
             Divider()
@@ -508,6 +530,8 @@ struct DashboardView: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Dashboard")
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
         .onChange(of: visibleProviders.map(\.id)) { _, ids in
             // Drop onto Summary if the selected provider was disabled.
             if !isOverview, !ids.contains(selectedDashboardRaw) {
