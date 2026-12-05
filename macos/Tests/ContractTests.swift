@@ -17,6 +17,7 @@ final class ContractTests: XCTestCase {
             "windsurf": "ProviderWindsurf",
             "jetbrains": "ProviderJetBrains",
             "zed": "ProviderZed",
+            "minimax": "ProviderMiniMax",
             "openrouter": "ProviderOpenRouter",
             "ai-gateway": "ProviderAIGateway",
             "git": "ProviderGit",

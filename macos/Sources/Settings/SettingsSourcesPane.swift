@@ -83,6 +83,7 @@ struct SettingsSourcesPane: View {
     /// Credential detection by source id, from `/setup`. Empty when the
     /// fetch failed — chips then stay enabled rather than dead-ending.
     let detected: [String: Bool]
+    var keyConfigurableIDs: Set<String> = []
     let busyID: String?
     let isSyncing: Bool
     let message: String?
@@ -99,6 +100,7 @@ struct SettingsSourcesPane: View {
     let onDropTarget: (String, Bool) -> Void
     let onAccent: ([String], String?) -> Void
     let onTitle: (String, String?) -> Void
+    var onConfigureKey: (String) -> Void = { _ in }
 
     private var services: [SourceService] {
         SourceService.services(from: sources)
@@ -194,6 +196,7 @@ struct SettingsSourcesPane: View {
                         badgeSlots: focusSlots[service.id] ?? [],
                         isBusy: isBusy(service),
                         isDropTarget: dropTargetID == service.id,
+                        canConfigureKey: keyConfigurableIDs.contains(service.id),
                         onToggleRows: onToggleRows,
                         onDismiss: {
                             onDismissRows(service.rows.map(\.id))
@@ -202,7 +205,8 @@ struct SettingsSourcesPane: View {
                         onRefresh: onRefresh,
                         onNudge: { onNudgeService(service.id, $0) },
                         onAccent: onAccent,
-                        onTitle: onTitle
+                        onTitle: onTitle,
+                        onConfigureKey: { onConfigureKey(service.id) }
                     )
                     .modifier(DragReorder(
                         enabled: service.group == .ai,
@@ -240,10 +244,12 @@ struct SettingsSourcesPane: View {
                             isDetected: isDetected(service),
                             isBusy: isBusy(service),
                             capability: capability(for: service),
+                            canConfigureKey: keyConfigurableIDs.contains(service.id),
                             onEnable: {
                                 onToggleRows(service.rows.map(\.id), true)
                             },
-                            onAddAccount: onAddAccount
+                            onAddAccount: onAddAccount,
+                            onConfigureKey: { onConfigureKey(service.id) }
                         )
                     }
                 }
@@ -344,6 +350,7 @@ private struct ActiveServiceRow: View {
     let badgeSlots: [Int]
     let isBusy: Bool
     let isDropTarget: Bool
+    var canConfigureKey: Bool = false
     let onToggleRows: ([String], Bool) -> Void
     let onDismiss: () -> Void
     let onRemoveAccount: (String) -> Void
@@ -351,6 +358,7 @@ private struct ActiveServiceRow: View {
     let onNudge: (Int) -> Void
     let onAccent: ([String], String?) -> Void
     let onTitle: (String, String?) -> Void
+    var onConfigureKey: () -> Void = {}
 
     @State private var isHovering = false
     @State private var isPickingColor = false
@@ -358,6 +366,7 @@ private struct ActiveServiceRow: View {
     @State private var renameDraft = ""
     @FocusState private var renameFocused: Bool
     @FocusState private var refreshFocused: Bool
+    @FocusState private var keyFocused: Bool
     @FocusState private var dismissFocused: Bool
 
     private var enabledIDs: [String] { service.enabledRows.map(\.id) }
@@ -460,6 +469,9 @@ private struct ActiveServiceRow: View {
         .opacity(service.isActive ? 1 : 0.6)
         .onHover { isHovering = $0 }
         .contextMenu {
+            if canConfigureKey {
+                Button("API key…") { onConfigureKey() }
+            }
             Button(HeadroomCopy.moveToLibrary) { onDismiss() }
         }
         .accessibilityElement(children: .contain)
@@ -632,6 +644,23 @@ private struct ActiveServiceRow: View {
             Text(HeadroomCopy.sourcePaused)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+
+        if canConfigureKey {
+            let showsKey = isHovering || keyFocused
+                || service.enabledRows.contains(where: \.needsSignIn)
+            Button {
+                onConfigureKey()
+            } label: {
+                Image(systemName: "key")
+                    .font(.caption)
+            }
+            .buttonStyle(.borderless)
+            .focused($keyFocused)
+            .opacity(showsKey ? 1 : 0)
+            .disabled(isBusy)
+            .help("Configure API key")
+            .accessibilityLabel("Configure API key for \(service.title)")
         }
 
         Toggle(
@@ -1052,8 +1081,10 @@ private struct LibraryChip: View {
     let isBusy: Bool
     /// Multi-account capability, when the host reports one.
     let capability: AccountProvider?
+    var canConfigureKey: Bool = false
     let onEnable: () -> Void
     let onAddAccount: (AccountProvider) -> Void
+    var onConfigureKey: () -> Void = {}
 
     /// No credential to import, but the service takes accounts — the tap
     /// becomes "Add account…" instead of a dead end.
@@ -1061,9 +1092,15 @@ private struct LibraryChip: View {
         !isDetected && capability.map { !$0.isFull } == true
     }
 
+    private var configuresKey: Bool {
+        !isDetected && !addsInstead && canConfigureKey
+    }
+
     var body: some View {
         Button {
-            if addsInstead, let capability {
+            if configuresKey {
+                onConfigureKey()
+            } else if addsInstead, let capability {
                 onAddAccount(capability)
             } else {
                 onEnable()
@@ -1090,6 +1127,10 @@ private struct LibraryChip: View {
                     Text(HeadroomCopy.addAccount)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                } else if configuresKey {
+                    Text(HeadroomCopy.addKey)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 } else {
                     Text(HeadroomCopy.notDetected)
                         .font(.caption2)
@@ -1109,8 +1150,8 @@ private struct LibraryChip: View {
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-        .disabled((!isDetected && !addsInstead) || isBusy)
-        .opacity(isDetected || addsInstead ? 1 : 0.55)
+        .disabled((!isDetected && !addsInstead && !configuresKey) || isBusy)
+        .opacity(isDetected || addsInstead || configuresKey ? 1 : 0.55)
         .help(helpText)
         .accessibilityLabel(accessibilityText)
     }
@@ -1122,6 +1163,9 @@ private struct LibraryChip: View {
         if addsInstead {
             return "Nothing to import on this Mac — add an account by picking its credential location"
         }
+        if configuresKey {
+            return "Connect \(service.title) with an API key"
+        }
         return "Nothing to import on this Mac"
     }
 
@@ -1129,6 +1173,9 @@ private struct LibraryChip: View {
         if isDetected { return "Turn on \(service.title)" }
         if addsInstead {
             return "\(service.title), \(HeadroomCopy.notDetected). \(HeadroomCopy.addAccount)"
+        }
+        if configuresKey {
+            return "\(service.title), \(HeadroomCopy.addKey)"
         }
         return "\(service.title), \(HeadroomCopy.notDetected)"
     }

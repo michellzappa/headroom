@@ -40,6 +40,7 @@ DEFAULTS = {
     "datadog_site": "datadoghq.com",
     "axiom_host": "https://api.axiom.co",
     "axiom_org_id": "",
+    "minimax_region": "global",
     # Authenticated iOS clients may use only these capabilities, and only from
     # a private/Tailscale address. Credential management remains Mac-local.
     "mobile_permissions": ["read", "refresh", "sources", "servers"],
@@ -102,6 +103,7 @@ SHARED_CONFIG_KEYS = (
     "datadog_site",
     "axiom_host",
     "axiom_org_id",
+    "minimax_region",
 )
 
 _lock = threading.Lock()
@@ -799,6 +801,19 @@ def set_axiom_org_id(value):
     org = str(value or "").strip()
     _persist(axiom_org_id=org)
     return org
+
+
+def minimax_region():
+    value = str(get("minimax_region") or DEFAULTS["minimax_region"]).strip().lower()
+    return value if value in ("global", "cn") else DEFAULTS["minimax_region"]
+
+
+def set_minimax_region(value):
+    region = str(value or "").strip().lower()
+    if region not in ("global", "cn"):
+        raise ValueError("minimax_region must be 'global' or 'cn'")
+    _persist(minimax_region=region)
+    return region
 
 
 MOBILE_PERMISSION_ORDER = ("read", "refresh", "sources", "servers")

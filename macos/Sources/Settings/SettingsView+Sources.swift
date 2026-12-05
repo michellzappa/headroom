@@ -10,6 +10,7 @@ extension SettingsView {
                 claudeStatus: claudeStatus,
                 accountProviders: accountProviders,
                 detected: detectedSources,
+                keyConfigurableIDs: ["minimax"],
                 busyID: togglingSourceID,
                 isSyncing: isSyncing,
                 message: sourcesMessage,
@@ -44,11 +45,26 @@ extension SettingsView {
                 },
                 onTitle: { id, name in
                     Task { await setTitle(id, name: name) }
+                },
+                onConfigureKey: { id in
+                    if id == "minimax" {
+                        minimaxTokenStored = TokenStore.minimax.exists()
+                        showingMiniMaxKeySheet = true
+                    }
                 }
             )
         }
         .sheet(item: $addingAccountProvider) { provider in
             AddAccountSheet(provider: provider, endpoint: endpoint) {
+                await reloadSources()
+            }
+        }
+        .sheet(isPresented: $showingMiniMaxKeySheet) {
+            MiniMaxKeySheet(
+                endpoint: endpoint,
+                tokenStored: minimaxTokenStored
+            ) {
+                minimaxTokenStored = TokenStore.minimax.exists()
                 await reloadSources()
             }
         }
@@ -281,6 +297,7 @@ extension SettingsView {
         githubTokenStored = TokenStore.github.exists()
         openrouterTokenStored = TokenStore.openrouter.exists()
         aiGatewayTokenStored = TokenStore.aiGateway.exists()
+        minimaxTokenStored = TokenStore.minimax.exists()
     }
 
     func reloadSources() async {

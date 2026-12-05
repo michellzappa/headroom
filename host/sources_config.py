@@ -50,6 +50,7 @@ import github_actions
 import grok_usage
 import jetbrains_usage
 import local_servers
+import minimax_usage
 import oauth_usage
 import openrouter_usage
 import plausible_usage
@@ -759,6 +760,10 @@ _GROK_POOLS = (
     PoolSpec("credits", "credits", "Credits", grok_usage.WEEK_WINDOW_S,
              kind=KIND_OVERAGE, ring=False),
 )
+_MINIMAX_POOLS = (
+    PoolSpec("week", "week", "Weekly", minimax_usage.WEEK_WINDOW_S),
+    PoolSpec("session", "session", "Session", minimax_usage.SESSION_WINDOW_S),
+)
 
 
 def _detail_antigravity(payload):
@@ -838,6 +843,12 @@ _ZED_SUBSCRIPTION_PRICES = (
     SubscriptionPrice("free", "Personal", 0, 0, note="No subscription"),
     SubscriptionPrice("pro", "Pro", 10),
     SubscriptionPrice("business", "Business", 30),
+)
+_MINIMAX_SUBSCRIPTION_PRICES = (
+    SubscriptionPrice("go", "Go", 22, 220),
+    SubscriptionPrice("explore", "Explore", 55, 550),
+    SubscriptionPrice("build", "Build", 132, 1320),
+    SubscriptionPrice("scale", "Scale", 200),
 )
 
 BASE_SOURCES = (
@@ -925,6 +936,15 @@ BASE_SOURCES = (
            kind="quota", group=GROUP_AI, pools=_GROK_POOLS,
            accent="#8E8E93",
            login_hint="run `grok login`"),
+    Source("minimax", "MiniMax", "Token Plan key in Keychain or ~/.mmx",
+           minimax_usage.CACHE_TTL_S,
+           minimax_usage.fetch_quota,
+           kind="quota", group=GROUP_AI, pools=_MINIMAX_POOLS,
+           headline=("week", "session"), accent="#E04F82",
+           subscription_prices=_MINIMAX_SUBSCRIPTION_PRICES,
+           subscription_pricing_url="https://platform.minimax.io/user-center/payment/token-plan",
+           subscription_prices_checked="2026-12-05",
+           login_hint="add a MiniMax Token Plan key in Headroom Settings"),
     Source("openrouter", "OpenRouter", "Management API key in Keychain",
            openrouter_usage.CACHE_TTL_S,
            openrouter_usage.fetch_quota,

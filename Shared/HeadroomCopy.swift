@@ -57,6 +57,7 @@ enum HeadroomCopy {
     static let integrationsBalances = "API balances"
     static let openRouter = "OpenRouter"
     static let aiGateway = "AI Gateway"
+    static let miniMax = "MiniMax"
     static let balanceLeft = "left"
     static let settingsConnection = "Connection"
     static let settingsPermissions = "Permissions"
@@ -473,6 +474,7 @@ enum HeadroomCopy {
     /// The inline add link under a multi-account-capable service.
     static let addAccount = "Add account…"
     static let addAccountSection = "Add account"
+    static let addKey = "Add key…"
     /// A Library chip whose credential has no local trace to import.
     static let notDetected = "not detected"
     /// Row-subtitle category labels. The Library groups use `aiProvidersGroup`

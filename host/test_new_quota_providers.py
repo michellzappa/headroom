@@ -32,7 +32,7 @@ class RegistryHasNewProviders(unittest.TestCase):
             ids,
             ["claude", "codex", "cursor", "copilot", "gemini",
              "antigravity", "windsurf", "jetbrains", "zed", "grok",
-             "openrouter", "ai-gateway"],
+             "minimax", "openrouter", "ai-gateway"],
         )
         self.assertTrue(all(s.group == sources_config.GROUP_AI for s in
                             sources_config.QUOTA_SOURCES))

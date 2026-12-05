@@ -65,6 +65,7 @@ import host_version
 import icloud_sync
 import local_servers
 import meters
+import minimax_usage
 import oauth_usage
 import parent_watch
 import plausible_usage
@@ -1914,6 +1915,14 @@ def _axiom_config_payload():
     }
 
 
+def _minimax_config_payload():
+    return {
+        "ok": True,
+        "configured": bool(minimax_usage.has_token()),
+        "region": app_config.minimax_region(),
+    }
+
+
 # The Bonjour advertiser, so a restart can take it down before re-exec rather
 # than leaving a second one advertising the same service.
 _bonjour = None
@@ -2122,6 +2131,7 @@ class Handler(BaseHTTPRequestHandler):
                         "/config/git", "/config/vercel", "/config/supabase",
                         "/config/plausible", "/config/posthog",
                         "/config/sentry", "/config/datadog", "/config/axiom",
+                        "/config/minimax",
                         "/config/timezone", "/config/display",
                         "/config/calendar", "/calendar.ics", "/calendar.json",
                         "/machines/config",
@@ -2169,6 +2179,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/config/git", "/config/vercel", "/config/supabase",
                     "/config/plausible", "/config/posthog",
                     "/config/sentry", "/config/datadog", "/config/axiom",
+                    "/config/minimax",
                     "/config/timezone", "/config/display"):
             # Names folders on this disk and the teams / projects / sites a
             # login can reach — Mac-local, same class as /github/watch.
@@ -2193,6 +2204,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, _timezone_config_payload())
             elif path == "/config/display":
                 self._send_json(200, _display_config_payload())
+            elif path == "/config/minimax":
+                self._send_json(200, _minimax_config_payload())
             else:
                 self._send_json(200, _axiom_config_payload())
             return
@@ -2322,6 +2335,7 @@ class Handler(BaseHTTPRequestHandler):
             "/config/sentry",
             "/config/datadog",
             "/config/axiom",
+            "/config/minimax",
             "/config/timezone",
             "/config/display",
             "/config/calendar",
@@ -2630,6 +2644,17 @@ class Handler(BaseHTTPRequestHandler):
                 return
             axiom_monitors.invalidate()
             self._send_json(200, _axiom_config_payload())
+            return
+
+        if path == "/config/minimax":
+            try:
+                if "region" in payload:
+                    app_config.set_minimax_region(payload.get("region"))
+            except ValueError as error:
+                self._send_json(400, {"ok": False, "error": str(error)})
+                return
+            minimax_usage.invalidate()
+            self._send_json(200, _minimax_config_payload())
             return
 
         if path == "/accounts":

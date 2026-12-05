@@ -21,6 +21,7 @@ import gemini_usage
 import grok_usage
 import jetbrains_usage
 import keychain
+import minimax_usage
 import oauth_usage
 import windsurf_usage
 import zed_usage
@@ -197,6 +198,16 @@ def ai_gateway_signed_in():
         "com.centaur-labs.headroom.ai-gateway", "access-token")
 
 
+def minimax_signed_in():
+    if (os.environ.get("MINIMAX_API_KEY")
+            or os.environ.get("HEADROOM_MINIMAX_TOKEN")):
+        return True
+    if _headroom_token(
+            minimax_usage.KEYCHAIN_SERVICE, minimax_usage.KEYCHAIN_ACCOUNT):
+        return True
+    return minimax_usage.cli_signed_in()
+
+
 def local_available():
     return True
 
@@ -218,6 +229,7 @@ PROBES = {
     "jetbrains": jetbrains_usage.signed_in,
     "zed": zed_usage.signed_in,
     "grok": grok_usage.signed_in,
+    "minimax": minimax_signed_in,
     "vercel": vercel_signed_in,
     "git": git_available,
     "github": github_signed_in,

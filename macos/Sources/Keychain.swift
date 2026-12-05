@@ -280,6 +280,11 @@ struct TokenStore: Sendable {
         failureMessage: "Could not save Axiom token.",
         synced: true
     )
+    static let minimax = TokenStore(
+        service: "com.centaur-labs.headroom.minimax",
+        failureMessage: "Could not save MiniMax key.",
+        synced: true
+    )
     /// Only needed when the endpoint is not loopback — the host lets local
     /// callers through without one.
     ///
@@ -294,7 +299,7 @@ struct TokenStore: Sendable {
     /// Every store whose token travels.
     static let syncedStores: [TokenStore] = [
         .supabase, .plausible, .posthog, .github, .openrouter, .aiGateway,
-        .sentry, .datadogAPI, .datadogApp, .axiom,
+        .sentry, .datadogAPI, .datadogApp, .axiom, .minimax,
     ]
 
     /// Migrate pre-existing local tokens into the synced keyspace. Cheap, and

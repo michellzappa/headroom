@@ -20,6 +20,7 @@ enum ProviderIcon {
         case "windsurf": "ProviderWindsurf"
         case "jetbrains": "ProviderJetBrains"
         case "zed": "ProviderZed"
+        case "minimax": "ProviderMiniMax"
         case "openrouter": "ProviderOpenRouter"
         case "ai-gateway": "ProviderAIGateway"
         case "git", "commit": "ProviderGit"

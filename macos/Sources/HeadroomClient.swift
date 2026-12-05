@@ -792,6 +792,26 @@ struct HeadroomClient: Sendable {
         return try JSONDecoder().decode(AxiomConfiguration.self, from: data)
     }
 
+    func fetchMiniMaxConfiguration() async throws -> MiniMaxConfiguration {
+        let url = try base()
+            .appendingPathComponent("config")
+            .appendingPathComponent("minimax")
+        let data = try await send(request(url, timeout: 8))
+        return try JSONDecoder().decode(MiniMaxConfiguration.self, from: data)
+    }
+
+    @discardableResult
+    func saveMiniMaxConfiguration(region: String) async throws -> MiniMaxConfiguration {
+        let url = try base()
+            .appendingPathComponent("config")
+            .appendingPathComponent("minimax")
+        let body = try JSONSerialization.data(
+            withJSONObject: ["region": region])
+        let data = try await send(request(
+            url, method: "POST", body: body, timeout: 8))
+        return try JSONDecoder().decode(MiniMaxConfiguration.self, from: data)
+    }
+
     func stopServer(pid: Int, port: Int) async throws {
         let url = try base()
             .appendingPathComponent("local")
@@ -1147,6 +1167,12 @@ struct AxiomConfiguration: Decodable, Sendable {
         case ok, configured, host
         case orgId = "org_id"
     }
+}
+
+struct MiniMaxConfiguration: Decodable, Sendable {
+    var ok: Bool?
+    var configured: Bool?
+    var region: String?
 }
 
 struct MultiMacConfiguration: Decodable, Sendable {

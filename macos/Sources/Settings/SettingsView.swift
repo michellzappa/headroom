@@ -108,6 +108,8 @@ struct SettingsView: View {
     @State var aiGatewayToken = ""
     @State var aiGatewayTokenStored = false
     @State var aiGatewayMessage: String?
+    @State var minimaxTokenStored = false
+    @State var showingMiniMaxKeySheet = false
 
     @State var githubToken = ""
     @State var githubTokenStored = false
@@ -217,6 +219,7 @@ struct SettingsView: View {
             githubTokenStored = TokenStore.github.exists()
             openrouterTokenStored = TokenStore.openrouter.exists()
             aiGatewayTokenStored = TokenStore.aiGateway.exists()
+            minimaxTokenStored = TokenStore.minimax.exists()
             hostTokenStored = TokenStore.host.exists()
             await reloadSources()
             await reloadMobilePermissions()
