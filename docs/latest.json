@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.4.1",
-  "published": "2026-12-01T12:16:31Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.1/Headroom-macOS.zip",
-  "sha256": "8c6f0780262a01fa560ea11d8142bafc2dd970165ffc525629c6ce98bbff8cbd",
-  "size": 4812337,
+  "version": "2.4.2",
+  "published": "2026-12-06T17:59:28Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.2/Headroom-macOS.zip",
+  "sha256": "1c4426801b34cd82f00c189ff17bca6aa30c48afcbfbda05d1e5a56dfe1412c2",
+  "size": 4833414,
   "min_macos": "14.0",
-  "notes_md": "### Fixed\n\n- **Antigravity shows your Gemini quota separately from Claude & GPT.** Gemini Weekly and Gemini 5h drive the main Antigravity rings so a freshly reset Gemini quota reads full instead of being masked by third-party usage, while Claude & GPT weekly quota appears as an inner third ring.\n- **The Mac host keeps running when a source fails.** It opens its port before the first read, so the menu bar, iPhone, widgets and board connect sooner after a restart. A source that fails now drops out instead of stopping updates."
+  "notes_md": "### Changed\n\n- **The Summary and provider switcher stays pinned in Usage.** Scrolling down the Usage tab in the menu bar popover now keeps the Summary and provider switcher locked at the top under the main mode bar.\n- **Community Pulse no longer shows exact counts for small groups.** A group of fewer than 10 Macs now shows as <10, in Settings and on the public page, so nobody can single out one Mac from a small group."
 }
