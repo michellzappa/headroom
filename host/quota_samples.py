@@ -124,12 +124,13 @@ POOLS = tuple(
 BY_ID = {pool.id: pool for pool in POOLS}
 PROVIDERS = tuple(dict.fromkeys(pool.provider for pool in POOLS))
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 # (provider, pool) -> newest row written. Carries the bucket (so a restart or a
 # fast poll does not duplicate a row) and the pct/resets_in/window_end a roll
 # decision needs.
 _last_row = {}
 _seeded = False
+_read_cache = {"sig": None, "all": [], "by_pool": {}}
 
 
 def _num(value):
@@ -697,6 +698,8 @@ def _rewrite(rows):
             for row in rows:
                 handle.write(json.dumps(row, separators=(",", ":")) + "\n")
         os.replace(tmp, STORE_PATH)
+        with _lock:
+            _invalidate_read_cache_locked()
     except OSError as exc:
         print("quota_samples rewrite error:", exc)
         try:
@@ -705,6 +708,50 @@ def _rewrite(rows):
             pass
         return False
     return True
+
+
+def _store_sig(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (path, st.st_ino, st.st_size, st.st_mtime_ns)
+
+
+def _invalidate_read_cache_locked():
+    _read_cache["sig"] = None
+    _read_cache["all"] = []
+    _read_cache["by_pool"] = {}
+
+
+def _load_cached_rows():
+    path = STORE_PATH
+    sig = _store_sig(path)
+    if sig is None:
+        with _lock:
+            _invalidate_read_cache_locked()
+        return [], {}
+    with _lock:
+        if _read_cache["sig"] == sig:
+            return _read_cache["all"], _read_cache["by_pool"]
+    rows = []
+    try:
+        with open(path) as handle:
+            for row in _iter_rows(handle):
+                rows.append(row)
+    except OSError:
+        return [], {}
+    rows.sort(key=lambda row: row.get("t") or 0)
+    by_pool = {}
+    for row in rows:
+        by_pool.setdefault((row.get("provider"), row.get("pool")), []).append(row)
+    after_sig = _store_sig(path)
+    if after_sig == sig:
+        with _lock:
+            _read_cache["sig"] = sig
+            _read_cache["all"] = rows
+            _read_cache["by_pool"] = by_pool
+    return rows, by_pool
 
 
 def _append_locked(rows):
@@ -716,6 +763,23 @@ def _append_locked(rows):
     with open(STORE_PATH, "a") as handle:
         for row in rows:
             handle.write(json.dumps(row, separators=(",", ":")) + "\n")
+    if _read_cache["sig"] is not None and _read_cache["sig"][0] == STORE_PATH:
+        all_rows = _read_cache["all"]
+        by_pool = _read_cache["by_pool"]
+        for row in rows:
+            t_val = row.get("t") or 0
+            need_sort_all = bool(all_rows) and t_val < (all_rows[-1].get("t") or 0)
+            all_rows.append(row)
+            if need_sort_all:
+                all_rows.sort(key=lambda item: item.get("t") or 0)
+            pool_rows = by_pool.setdefault(
+                (row.get("provider"), row.get("pool")), []
+            )
+            need_sort_pool = bool(pool_rows) and t_val < (pool_rows[-1].get("t") or 0)
+            pool_rows.append(row)
+            if need_sort_pool:
+                pool_rows.sort(key=lambda item: item.get("t") or 0)
+        _read_cache["sig"] = _store_sig(STORE_PATH)
 
 
 def record(state, *, now=None, persist=True):
@@ -789,24 +853,28 @@ def record(state, *, now=None, persist=True):
 
 def read(*, provider=None, pool=None, since=None, window_start=None):
     """Return matching rows, oldest first. Missing file reads as empty."""
-    out = []
-    try:
-        with open(STORE_PATH) as handle:
-            for row in _iter_rows(handle):
-                if provider is not None and row.get("provider") != provider:
-                    continue
-                if pool is not None and row.get("pool") != pool:
-                    continue
-                if since is not None and row.get("t", 0) < since:
-                    continue
-                if (window_start is not None
-                        and row.get("window_start") != window_start):
-                    continue
-                out.append(row)
-    except OSError:
-        return []
-    out.sort(key=lambda row: row.get("t") or 0)
-    return out
+    all_rows, by_pool = _load_cached_rows()
+    if provider is not None and pool is not None:
+        source = by_pool.get((provider, pool), ())
+        if since is None and window_start is None:
+            return list(source)
+        return [
+            row for row in source
+            if (since is None or row.get("t", 0) >= since)
+            and (window_start is None
+                 or row.get("window_start") == window_start)
+        ]
+    if (provider is None and pool is None
+            and since is None and window_start is None):
+        return list(all_rows)
+    return [
+        row for row in all_rows
+        if (provider is None or row.get("provider") == provider)
+        and (pool is None or row.get("pool") == pool)
+        and (since is None or row.get("t", 0) >= since)
+        and (window_start is None
+             or row.get("window_start") == window_start)
+    ]
 
 
 def latest_row(provider, pool):
@@ -898,3 +966,4 @@ def reset_for_tests():
     with _lock:
         _last_row.clear()
         _seeded = False
+        _invalidate_read_cache_locked()

@@ -550,6 +550,56 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(quota_samples.read(), [])
         self.assertEqual(quota_samples.current_window("claude", "week"), [])
 
+    def test_read_cache_hits_and_returns_isolated_copies(self):
+        quota_samples.record({"claude": claude_payload()}, now=NOW)
+        first = quota_samples.read(provider="claude", pool="week")
+        self.assertEqual(len(first), 1)
+        first.append({"t": NOW + 999})
+
+        with patch.object(quota_samples, "_iter_rows",
+                          side_effect=AssertionError("should use cache")):
+            second = quota_samples.read(provider="claude", pool="week")
+            third = quota_samples.read(provider="claude", pool="session")
+
+        self.assertEqual(len(second), 1)
+        self.assertEqual(len(third), 1)
+
+    def test_record_updates_read_cache_without_reread(self):
+        quota_samples.record({"claude": claude_payload(week_pct=10.0)}, now=NOW)
+        self.assertEqual(
+            len(quota_samples.read(provider="claude", pool="week")), 1)
+
+        with patch.object(quota_samples, "_iter_rows",
+                          side_effect=AssertionError("record should update cache")):
+            quota_samples.record(
+                {"claude": claude_payload(week_pct=25.0)},
+                now=NOW + quota_samples.BUCKET_S,
+            )
+            rows = quota_samples.read(provider="claude", pool="week")
+        self.assertEqual([row["pct"] for row in rows], [10.0, 25.0])
+
+    def test_external_overwrite_and_compact_invalidate_cache(self):
+        quota_samples.record({"claude": claude_payload(week_pct=10.0)}, now=NOW)
+        self.assertEqual(
+            len(quota_samples.read(provider="claude", pool="week")), 1)
+
+        with open(self.path, "w") as handle:
+            handle.write(json.dumps({
+                "t": NOW + 600,
+                "provider": "claude",
+                "pool": "week",
+                "pct": 42.0,
+                "window_s": WEEK_S,
+                "resets_in_s": WEEK_S - 600,
+            }) + "\n")
+        rows = quota_samples.read(provider="claude", pool="week")
+        self.assertEqual([row["pct"] for row in rows], [42.0])
+
+        kept = quota_samples.compact(
+            now=NOW + quota_samples.RETENTION_S + 3600)
+        self.assertEqual(kept, 0)
+        self.assertEqual(quota_samples.read(provider="claude", pool="week"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
