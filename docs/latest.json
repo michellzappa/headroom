@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.4.2",
-  "published": "2026-12-06T17:59:28Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.2/Headroom-macOS.zip",
-  "sha256": "1c4426801b34cd82f00c189ff17bca6aa30c48afcbfbda05d1e5a56dfe1412c2",
-  "size": 4833414,
+  "version": "2.4.3",
+  "published": "2026-12-08T20:44:29Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.3/Headroom-macOS.zip",
+  "sha256": "6ef4c2b42e206bd9516c1ef396185d01ed58cb886119d818215028c26cbb743c",
+  "size": 4838609,
   "min_macos": "14.0",
-  "notes_md": "### Changed\n\n- **The Summary and provider switcher stays pinned in Usage.** Scrolling down the Usage tab in the menu bar popover now keeps the Summary and provider switcher locked at the top under the main mode bar.\n- **Community Pulse no longer shows exact counts for small groups.** A group of fewer than 10 Macs now shows as <10, in Settings and on the public page, so nobody can single out one Mac from a small group."
+  "notes_md": "### Fixed\n\n- **Update checks go by the version you see.** When a newer Headroom is out, Settings now offers it instead of saying you have the latest. Headroom also stops offering an update to the version you already run."
 }
