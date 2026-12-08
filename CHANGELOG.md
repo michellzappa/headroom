@@ -9,6 +9,12 @@ Marketing versions come from [`host/VERSION`](host/VERSION); every entry below
 is a `v`-prefixed git tag. Apple build numbers (`git rev-list --count HEAD`)
 are not tracked here because they move on every commit.
 
+## 2.4.3 — 2026-12-08
+
+### Fixed
+
+- **Update checks go by the version you see.** When a newer Headroom is out, Settings now offers it instead of saying you have the latest. Headroom also stops offering an update to the version you already run.
+
 ## 2.4.2 — 2026-12-04
 
 ### Changed
