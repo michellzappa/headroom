@@ -21,10 +21,9 @@ the next thing.
 Either the merge starts and the Python split is dropped, or the merge is
 deferred long enough that the split pays for itself. Do not do both.
 
-The recommendation is Phase 1: the library skeleton, HTTP, routing, auth,
-Bonjour, config read, byte cache and `/health`, with every source proxying to
-the Python host on a second port. It is a bigger commitment than the split and
-it is the one that ends somewhere.
+The recommendation is Phase 1, filed as
+[headroom#71](https://github.com/michellzappa/headroom/issues/71). It is a
+bigger commitment than the split and it is the one that ends somewhere.
 
 The host does not serve `services_order` in `/usage`. It is a legacy POST
 input, so it does not belong in `demo_usage.json`.
