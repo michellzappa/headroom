@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.4.3",
-  "published": "2026-12-08T20:44:29Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.3/Headroom-macOS.zip",
-  "sha256": "6ef4c2b42e206bd9516c1ef396185d01ed58cb886119d818215028c26cbb743c",
-  "size": 4838609,
+  "version": "2.4.4",
+  "published": "2026-12-12T19:54:18Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.4/Headroom-macOS.zip",
+  "sha256": "94db978725c49015685dd13de5b25638f1de78f2c8dba3c0df05113ad7aacc4c",
+  "size": 4877370,
   "min_macos": "14.0",
-  "notes_md": "### Fixed\n\n- **Update checks go by the version you see.** When a newer Headroom is out, Settings now offers it instead of saying you have the latest. Headroom also stops offering an update to the version you already run."
+  "notes_md": "### Added\n\n- **Track your MiniMax Token Plan.** See your 5-hour and weekly limits in Usage. On your Mac, open Settings › Providers to add a key and choose Global or China.\n\n### Fixed\n\n- **Provider settings save faster.** A long usage history could make Headroom time out when you changed a provider’s color, name, or position."
 }
