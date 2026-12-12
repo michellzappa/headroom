@@ -9,6 +9,16 @@ Marketing versions come from [`host/VERSION`](host/VERSION); every entry below
 is a `v`-prefixed git tag. Apple build numbers (`git rev-list --count HEAD`)
 are not tracked here because they move on every commit.
 
+## 2.4.4 — 2026-12-06
+
+### Added
+
+- **Track your MiniMax Token Plan.** See your 5-hour and weekly limits in Usage. On your Mac, open Settings › Providers to add a key and choose Global or China.
+
+### Fixed
+
+- **Provider settings save faster.** A long usage history could make Headroom time out when you changed a provider’s color, name, or position.
+
 ## 2.4.3 — 2026-12-08
 
 ### Fixed
