@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.4.1",
-  "published": "2026-12-01T12:16:31Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.1/Headroom-macOS.zip",
-  "sha256": "8c6f0780262a01fa560ea11d8142bafc2dd970165ffc525629c6ce98bbff8cbd",
-  "size": 4812337,
+  "version": "2.4.3",
+  "published": "2026-12-08T20:44:29Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.3/Headroom-macOS.zip",
+  "sha256": "6ef4c2b42e206bd9516c1ef396185d01ed58cb886119d818215028c26cbb743c",
+  "size": 4838609,
   "min_macos": "14.0",
-  "notes_md": "### Fixed\n\n- **Antigravity shows your Gemini quota separately from Claude & GPT.** Gemini Weekly and Gemini 5h drive the main Antigravity rings so a freshly reset Gemini quota reads full instead of being masked by third-party usage, while Claude & GPT weekly quota appears as an inner third ring.\n- **The Mac host keeps running when a source fails.** It opens its port before the first read, so the menu bar, iPhone, widgets and board connect sooner after a restart. A source that fails now drops out instead of stopping updates."
+  "notes_md": "### Fixed\n\n- **Update checks go by the version you see.** When a newer Headroom is out, Settings now offers it instead of saying you have the latest. Headroom also stops offering an update to the version you already run."
 }

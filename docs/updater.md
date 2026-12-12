@@ -75,6 +75,16 @@ the only way those copies reach a Sparkle build. So:
 points into the bundle. The new app then moves the agent to the staged copy at
 its first launch (see Migration above).
 
+## Which build is newer
+
+Sparkle alone compares `CFBundleVersion`, and ours is `git rev-list --count`
+in the checkout that built the app. A local build in /Applications
+(`install-local-release.sh`) can then sit above or below the release: a local
+2.4.1 (682) said it was the latest while 2.4.2 (681) was out, and a local
+2.4.2 (680) was offered 2.4.2 to 2.4.2. Since HouseKit 0.2.3,
+`SparkleUpdater` compares the marketing version first. A higher marketing
+version is newer, and the same marketing version is the same version.
+
 ## Trust
 
 Sparkle refuses an update unless the EdDSA signature matches the public key in

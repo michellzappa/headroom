@@ -6,4 +6,4 @@ platforms: [mac, ios, ipad, watch]
 refs: []
 ---
 
-**MiniMax Token Plan quota is now a first-class AI provider.** Headroom tracks your 5-hour session and weekly MiniMax Token Plan windows from Keychain, `~/.mmx/config.json`, or `MINIMAX_API_KEY`, with a key and Global/China region sheet right inside Settings › Providers.
+**Track your MiniMax Token Plan.** See your 5-hour and weekly limits in Usage. On your Mac, open Settings › Providers to add a key and choose Global or China.

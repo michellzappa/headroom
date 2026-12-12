@@ -9,6 +9,19 @@ Marketing versions come from [`host/VERSION`](host/VERSION); every entry below
 is a `v`-prefixed git tag. Apple build numbers (`git rev-list --count HEAD`)
 are not tracked here because they move on every commit.
 
+## 2.4.3 — 2026-12-08
+
+### Fixed
+
+- **Update checks go by the version you see.** When a newer Headroom is out, Settings now offers it instead of saying you have the latest. Headroom also stops offering an update to the version you already run.
+
+## 2.4.2 — 2026-12-04
+
+### Changed
+
+- **The Summary and provider switcher stays pinned in Usage.** Scrolling down the Usage tab in the menu bar popover now keeps the Summary and provider switcher locked at the top under the main mode bar.
+- **Community Pulse no longer shows exact counts for small groups.** A group of fewer than 10 Macs now shows as <10, in Settings and on the public page, so nobody can single out one Mac from a small group.
+
 ## 2.4.1 — 2026-12-01
 
 ### Fixed

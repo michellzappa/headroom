@@ -17,7 +17,7 @@ packages:
   # move the pin on purpose.
   HouseKit:
     url: https://github.com/michellzappa/housekit
-    exactVersion: 0.2.1
+    exactVersion: 0.2.3
 settings:
   base:
     # Sparkle's EdDSA public key (Info.plist SUPublicEDKey). The private key is
