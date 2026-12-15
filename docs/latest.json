@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.4.4",
-  "published": "2026-12-12T19:54:18Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.4/Headroom-macOS.zip",
-  "sha256": "94db978725c49015685dd13de5b25638f1de78f2c8dba3c0df05113ad7aacc4c",
-  "size": 4877370,
+  "version": "2.4.5",
+  "published": "2026-12-15T13:07:27Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.5/Headroom-macOS.zip",
+  "sha256": "d4eb897d8753462b634ec0bf8dc0b3abc29c701178934834a2758fde83d038de",
+  "size": 4885595,
   "min_macos": "14.0",
-  "notes_md": "### Added\n\n- **Track your MiniMax Token Plan.** See your 5-hour and weekly limits in Usage. On your Mac, open Settings › Providers to add a key and choose Global or China.\n\n### Fixed\n\n- **Provider settings save faster.** A long usage history could make Headroom time out when you changed a provider’s color, name, or position."
+  "notes_md": "### Fixed\n\n- **Antigravity quota works when `agy` runs in a custom data directory.** Headroom now picks up `agy` OAuth tokens from ACP and custom `--gemini-dir` / `--app-data-dir` homes (including T3 Code sessions), so Antigravity stays fresh instead of going stale when the default CLI token expires."
 }
