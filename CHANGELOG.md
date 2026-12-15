@@ -9,6 +9,12 @@ Marketing versions come from [`host/VERSION`](host/VERSION); every entry below
 is a `v`-prefixed git tag. Apple build numbers (`git rev-list --count HEAD`)
 are not tracked here because they move on every commit.
 
+## 2.4.5 — 2026-12-15
+
+### Fixed
+
+- **Antigravity quota works when `agy` runs in a custom data directory.** Headroom now picks up `agy` OAuth tokens from ACP and custom `--gemini-dir` / `--app-data-dir` homes (including T3 Code sessions), so Antigravity stays fresh instead of going stale when the default CLI token expires.
+
 ## 2.4.4 — 2026-12-06
 
 ### Added
