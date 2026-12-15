@@ -147,6 +147,26 @@ class ProcessAndPortParsingTests(unittest.TestCase):
             [("https", 49560), ("http", 49561), ("https", 49561)],
         )
 
+    def test_parses_agy_cli_custom_gemini_and_app_data_dirs(self):
+        ps_out = "\n".join([
+            "  101 /Users/mz/.local/bin/agy acp --gemini-dir /Users/mz/.t3/userdata/providers/antigravity/abc123 --app-data-dir antigravity-acp",
+            "  102 /opt/homebrew/bin/agy acp --gemini_dir=/tmp/custom-gem --app_data_dir=my-acp",
+            "  103 /Users/mz/.local/bin/agy acp --gemini-dir /tmp/only-gem",
+            "  104 /Users/mz/.local/bin/agy acp --app-data-dir antigravity-acp",
+            "  105 /Users/mz/.local/bin/agy --print hello",
+            "  106 /usr/bin/python3 headroom_server.py --gemini-dir /tmp/ignored",
+        ])
+        dirs = antigravity_usage._parse_agy_ps_home_dirs(ps_out)
+        self.assertEqual(
+            dirs,
+            [
+                "/Users/mz/.t3/userdata/providers/antigravity/abc123/antigravity-acp",
+                "/tmp/custom-gem/my-acp",
+                "/tmp/only-gem/antigravity-cli",
+                str(Path.home() / ".gemini" / "antigravity-acp"),
+            ],
+        )
+
 
 class QuotaMappingTests(unittest.TestCase):
     NOW = 1800000000.0  # 2027-01-15T08:00:00Z
@@ -371,6 +391,12 @@ class DetectionAndFetchTests(unittest.TestCase):
         self._orig_cache = dict(antigravity_usage._cache)
         antigravity_usage._cache.clear()
         antigravity_usage._cache.update({"t": 0.0, "data": None, "err": None})
+        p1 = patch.object(antigravity_usage, "HOME_DIR_GLOBS", ())
+        p2 = patch.object(antigravity_usage, "_find_agy_ps_home_dirs", return_value=[])
+        p1.start()
+        p2.start()
+        self.addCleanup(p1.stop)
+        self.addCleanup(p2.stop)
 
     def tearDown(self):
         antigravity_usage._cache.clear()
@@ -628,6 +654,95 @@ class DetectionAndFetchTests(unittest.TestCase):
         # Must hit daily-cloudcode-pa first, not prod cloudcode-pa.
         self.assertTrue(
             calls[0].startswith("https://daily-cloudcode-pa.googleapis.com"))
+
+    def test_fetch_uses_fresh_acp_token_from_home_dir_globs_when_default_expired(self):
+        seen_auth = []
+
+        def fake_request_json(url, **kwargs):
+            seen_auth.append(kwargs.get("auth"))
+            if "retrieveUserQuotaSummary" in url:
+                return {
+                    "groups": [{
+                        "displayName": "Gemini Models",
+                        "buckets": [
+                            {"window": "weekly", "remainingFraction": 0.60},
+                            {"window": "5h", "remainingFraction": 0.85},
+                        ],
+                    }]
+                }
+            if "loadCodeAssist" in url:
+                return {"paidTier": {"id": "g1-ultra-lite-tier", "name": "Google AI Ultra"}}
+            return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cli_dir = Path(tmp) / ".gemini" / "antigravity-cli"
+            cli_dir.mkdir(parents=True)
+            (cli_dir / "antigravity-oauth-token").write_text(json.dumps({
+                "token": {
+                    "access_token": "ya29.expired-cli",
+                    "expiry": "2020-01-01T00:00:00Z",
+                }
+            }))
+            t3_acp_dir = Path(tmp) / ".t3" / "userdata" / "providers" / "antigravity" / "hash1" / "antigravity-acp"
+            t3_acp_dir.mkdir(parents=True)
+            (t3_acp_dir / "antigravity-oauth-token").write_text(json.dumps({
+                "token": {
+                    "access_token": "ya29.t3-acp-live",
+                    "expiry": "2099-01-01T00:00:00Z",
+                }
+            }))
+            glob_pat = str(Path(tmp) / ".t3" / "userdata" / "providers" / "antigravity" / "*" / "*")
+            with patch.object(cache_util, "CACHE_DIR", tmp):
+                with patch.object(antigravity_usage, "HOME_DIRS", (str(cli_dir),)):
+                    with patch.object(antigravity_usage, "HOME_DIR_GLOBS", (glob_pat,)):
+                        with patch.object(antigravity_usage, "_find_servers", return_value=[]):
+                            with patch.object(
+                                    antigravity_usage.http_util, "request_json",
+                                    side_effect=fake_request_json):
+                                out = antigravity_usage.fetch_quota(force=True)
+        self.assertTrue(out["ok"])
+        self.assertFalse(out["stale"])
+        self.assertEqual(out["week"]["pct"], 40.0)
+        self.assertEqual(out["session"]["pct"], 15.0)
+        self.assertEqual(seen_auth[0], "Bearer ya29.t3-acp-live")
+
+    def test_fetch_uses_token_from_running_agy_ps_custom_dir(self):
+        seen_auth = []
+
+        def fake_request_json(url, **kwargs):
+            seen_auth.append(kwargs.get("auth"))
+            if "retrieveUserQuotaSummary" in url:
+                return {
+                    "groups": [{
+                        "buckets": [
+                            {"window": "weekly", "remainingFraction": 0.70},
+                        ]
+                    }]
+                }
+            return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            custom_dir = Path(tmp) / "custom-harness" / "antigravity-acp"
+            custom_dir.mkdir(parents=True)
+            (custom_dir / "antigravity-oauth-token").write_text(json.dumps({
+                "token": {
+                    "access_token": "ya29.ps-discovered",
+                    "expiry": "2099-01-01T00:00:00Z",
+                }
+            }))
+            with patch.object(cache_util, "CACHE_DIR", tmp):
+                with patch.object(antigravity_usage, "HOME_DIRS", ()):
+                    with patch.object(antigravity_usage, "_find_servers", return_value=[]):
+                        with patch.object(
+                                antigravity_usage, "_find_agy_ps_home_dirs",
+                                return_value=[str(custom_dir)]):
+                            with patch.object(
+                                    antigravity_usage.http_util, "request_json",
+                                    side_effect=fake_request_json):
+                                out = antigravity_usage.fetch_quota(force=True)
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["week"]["pct"], 30.0)
+        self.assertEqual(seen_auth[0], "Bearer ya29.ps-discovered")
 
     def test_backoff_wakes_immediately_when_daemon_or_token_appears(self):
         with tempfile.TemporaryDirectory() as tmp:

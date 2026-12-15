@@ -28,6 +28,7 @@ Stdlib only; Python 3.9+ compatible (LaunchAgent runs Xcode's Python 3.9).
 from __future__ import annotations
 
 import base64
+import glob
 import json
 import os
 import re
@@ -95,6 +96,14 @@ AUTH_DETECT_KEYS = (
 HOME_DIRS = (
     os.path.expanduser("~/.gemini/antigravity"),
     os.path.expanduser("~/.gemini/antigravity-cli"),
+)
+# Additional data directories used by `agy` when launched with custom
+# `--gemini-dir` / `--app-data-dir` (e.g. `~/.gemini/antigravity-acp` or
+# T3 Code's isolated ACP provider home).
+HOME_DIR_GLOBS = (
+    os.path.expanduser("~/.gemini/antigravity*"),
+    os.path.expanduser("~/.t3/userdata/providers/antigravity/*"),
+    os.path.expanduser("~/.t3/userdata/providers/antigravity/*/*"),
 )
 APP_PATHS = (
     "/Applications/Antigravity.app",
@@ -268,10 +277,102 @@ def _parse_daemon_file(path, alive_check=None):
     }
 
 
+def _run_ps():
+    ps_bin = _find_bin(PS_BINS)
+    if not ps_bin:
+        return ""
+    try:
+        proc = subprocess.run(
+            [ps_bin, "-ax", "-o", "pid=,command="],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return proc.stdout or ""
+
+
+def _parse_agy_ps_home_dirs(text):
+    """Extract custom `<gemini-dir>/<app-data-dir>` homes from running `agy` processes."""
+    dirs = []
+    seen = set()
+    user_home = os.path.expanduser("~")
+    default_gemini_dir = os.path.join(user_home, ".gemini")
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        tokens = _split_cmd(parts[1])
+        if not tokens:
+            continue
+        exe = os.path.basename(tokens[0]).lower()
+        if exe not in ("agy", "agy.exe"):
+            continue
+        gemini_dir = (
+            _flag_value(tokens, "gemini-dir")
+            or _flag_value(tokens, "gemini_dir")
+        )
+        app_data_dir = (
+            _flag_value(tokens, "app-data-dir")
+            or _flag_value(tokens, "app_data_dir")
+        )
+        if not gemini_dir and not app_data_dir:
+            continue
+        if gemini_dir:
+            base = os.path.expanduser(gemini_dir)
+            if not os.path.isabs(base):
+                base = os.path.join(user_home, base)
+        else:
+            base = default_gemini_dir
+        app = os.path.expanduser(app_data_dir) if app_data_dir else "antigravity-cli"
+        target = app if os.path.isabs(app) else os.path.join(base, app)
+        norm = os.path.normpath(target)
+        if norm not in seen:
+            seen.add(norm)
+            dirs.append(norm)
+    return dirs
+
+
+def _find_agy_ps_home_dirs():
+    return _parse_agy_ps_home_dirs(_run_ps())
+
+
+def _resolve_home_dirs(home_dirs=None, include_ps=False):
+    """Return deduplicated Antigravity / `agy` data directories."""
+    if home_dirs is not None:
+        return tuple(home_dirs)
+    out = []
+    seen = set()
+
+    def add(path):
+        if not path:
+            return
+        norm = os.path.normpath(path)
+        if norm not in seen:
+            seen.add(norm)
+            out.append(norm)
+
+    for path in HOME_DIRS:
+        add(path)
+    for pattern in HOME_DIR_GLOBS:
+        for match in sorted(glob.glob(pattern)):
+            if os.path.isdir(match):
+                add(match)
+    if include_ps:
+        for path in _find_agy_ps_home_dirs():
+            add(path)
+    return tuple(out)
+
+
 def _read_daemon_servers(home_dirs=None, alive_check=None):
     """Read live Antigravity server metadata from `daemon/*.json` files."""
     servers = []
-    for home in (HOME_DIRS if home_dirs is None else home_dirs):
+    for home in _resolve_home_dirs(home_dirs):
         daemon_dir = os.path.join(home, "daemon")
         if not os.path.isdir(daemon_dir):
             continue
@@ -292,20 +393,7 @@ def _read_daemon_servers(home_dirs=None, alive_check=None):
 
 
 def _find_ps_servers():
-    ps_bin = _find_bin(PS_BINS)
-    if not ps_bin:
-        return []
-    try:
-        proc = subprocess.run(
-            [ps_bin, "-ax", "-o", "pid=,command="],
-            capture_output=True,
-            text=True,
-            timeout=3,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return []
-    return _parse_ps_output(proc.stdout)
+    return _parse_ps_output(_run_ps())
 
 
 def _merge_servers(daemon_servers, ps_servers):
@@ -614,7 +702,7 @@ def _has_state_db_auth():
 
 
 def _local_install_present():
-    if any(os.path.isdir(p) for p in HOME_DIRS):
+    if any(os.path.isdir(p) for p in _resolve_home_dirs()):
         return True
     if any(os.path.isdir(p) for p in APP_PATHS):
         return True
@@ -679,8 +767,12 @@ def _decode_oauth_blob(raw):
     return {"access_token": access, "exp_ts": exp_ts}
 
 
-def _read_oauth_token_files(home_dirs=None, now=None):
-    """Read OAuth access tokens from `~/.gemini/antigravity*/antigravity-oauth-token`.
+def _read_oauth_token_files(home_dirs=None, now=None, include_ps=False):
+    """Read OAuth access tokens from `antigravity-oauth-token` files.
+
+    Checks `~/.gemini/antigravity*`, persistent ACP provider homes (e.g. T3
+    Code's `~/.t3/userdata/providers/antigravity/*/*`), and optionally any
+    custom `--gemini-dir` / `--app-data-dir` passed to a running `agy` process.
 
     Note: We intentionally do NOT read `agy`'s macOS Keychain item
     (`service="gemini"`, `account="antigravity"`). `go-keyring` creates/rewrites
@@ -692,7 +784,7 @@ def _read_oauth_token_files(home_dirs=None, now=None):
     """
     now_ts = time.time() if now is None else float(now)
     out = []
-    for home in (HOME_DIRS if home_dirs is None else home_dirs):
+    for home in _resolve_home_dirs(home_dirs, include_ps=include_ps):
         path = os.path.join(home, OAUTH_TOKEN_NAME)
         if not os.path.isfile(path):
             continue
@@ -719,7 +811,7 @@ def _read_oauth_token_files(home_dirs=None, now=None):
 
 
 def _has_oauth_token_file(home_dirs=None):
-    for home in (HOME_DIRS if home_dirs is None else home_dirs):
+    for home in _resolve_home_dirs(home_dirs):
         if os.path.isfile(os.path.join(home, OAUTH_TOKEN_NAME)):
             return True
     return False
@@ -741,7 +833,7 @@ def _local_state_stamp(home_dirs=None):
     Desktop opens (`daemon/*.json`) or `agy` refreshes its Keychain/file token.
     """
     items = []
-    for home in (HOME_DIRS if home_dirs is None else home_dirs):
+    for home in _resolve_home_dirs(home_dirs):
         daemon_dir = os.path.join(home, "daemon")
         try:
             names = sorted(os.listdir(daemon_dir))
@@ -1212,7 +1304,7 @@ def signed_in():
         return True
     if _has_state_db_auth():
         return True
-    if any(os.path.isdir(p) for p in HOME_DIRS):
+    if any(os.path.isdir(p) for p in _resolve_home_dirs()):
         return True
     cached = cache_util.load_disk(DISK)
     return bool(cached and cached.get("ok"))
@@ -1240,7 +1332,7 @@ def fetch_quota(force=False):
         # file-based `antigravity-oauth-token`, then legacy `state.vscdb`,
         # against daily-cloudcode-pa.googleapis.com.
         seen_tokens = set()
-        for tok_row in _read_oauth_token_files(now=now):
+        for tok_row in _read_oauth_token_files(now=now, include_ps=True):
             if tok_row.get("expired"):
                 continue
             token = tok_row["access_token"]
