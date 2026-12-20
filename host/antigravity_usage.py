@@ -73,6 +73,15 @@ CLOUD_SUMMARY_URL = CLOUD_HOSTS[0] + CLOUD_SUMMARY_PATH
 CLOUD_QUOTA_URL = CLOUD_HOSTS[0] + CLOUD_QUOTA_PATH
 CLOUD_TIER_URL = CLOUD_HOSTS[0] + CLOUD_TIER_PATH
 CLOUD_UA = "antigravity/hub/2.34.0"
+OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
+OAUTH_CLIENT_CACHE_PATH = os.path.expanduser(
+    "~/.headroom/antigravity_oauth_client.json"
+)
+_OAUTH_CLIENT_ID_RE = re.compile(
+    rb"[0-9]{10,15}-[a-z0-9]{20,40}\.apps\.googleusercontent\.com"
+)
+_OAUTH_CLIENT_SECRET_RE = re.compile(rb"GOCSPX-[A-Za-z0-9_-]{28}")
+_MAX_BINARY_SCAN_BYTES = 256 * 1024 * 1024
 
 OAUTH_TOKEN_NAME = "antigravity-oauth-token"
 GO_KEYRING_B64_PREFIX = "go-keyring-base64:"
@@ -127,6 +136,9 @@ _LSOF_PORT_RE = re.compile(
 )
 
 _cache = {"t": 0.0, "data": None, "err": None}
+_refreshed_tokens = {}
+_dead_refresh_tokens = set()
+_scanned_oauth_candidates = None
 _EMPTY = {
     "ok": False,
     "plan": None,
@@ -764,7 +776,10 @@ def _decode_oauth_blob(raw):
         return None
     exp_ts = _parse_iso_ts(
         tok.get("expiry") or tok.get("expires_at") or tok.get("expiresAt"))
-    return {"access_token": access, "exp_ts": exp_ts}
+    refresh = str(
+        tok.get("refresh_token") or tok.get("refreshToken") or ""
+    ).strip() or None
+    return {"access_token": access, "exp_ts": exp_ts, "refresh_token": refresh}
 
 
 def _read_oauth_token_files(home_dirs=None, now=None, include_ps=False):
@@ -800,6 +815,7 @@ def _read_oauth_token_files(home_dirs=None, now=None, include_ps=False):
         exp_ts = decoded.get("exp_ts")
         out.append({
             "access_token": decoded["access_token"],
+            "refresh_token": decoded.get("refresh_token"),
             "expired": exp_ts is not None and exp_ts <= now_ts,
             "mtime": mtime,
             "path": path,
@@ -815,6 +831,149 @@ def _has_oauth_token_file(home_dirs=None):
         if os.path.isfile(os.path.join(home, OAUTH_TOKEN_NAME)):
             return True
     return False
+
+
+def _load_cached_oauth_client():
+    try:
+        with open(OAUTH_CLIENT_CACHE_PATH, encoding="utf-8") as handle:
+            blob = json.load(handle)
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(blob, dict):
+        return None
+    cid = str(blob.get("client_id") or "").strip()
+    csec = str(blob.get("client_secret") or "").strip()
+    return (cid, csec) if cid and csec else None
+
+
+def _save_cached_oauth_client(client_id, client_secret):
+    try:
+        parent = os.path.dirname(OAUTH_CLIENT_CACHE_PATH)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        tmp = OAUTH_CLIENT_CACHE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(
+                {"client_id": client_id, "client_secret": client_secret},
+                handle,
+            )
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, OAUTH_CLIENT_CACHE_PATH)
+    except OSError:
+        pass
+
+
+def _scan_agy_oauth_candidates():
+    """Extract embedded Google desktop OAuth client IDs/secrets from `agy`."""
+    global _scanned_oauth_candidates
+    if _scanned_oauth_candidates is not None:
+        return _scanned_oauth_candidates
+    agy_bin = _find_bin(CLI_BINS)
+    if not agy_bin:
+        _scanned_oauth_candidates = ((), ())
+        return _scanned_oauth_candidates
+    try:
+        size = os.path.getsize(agy_bin)
+        if size <= 0 or size > _MAX_BINARY_SCAN_BYTES:
+            _scanned_oauth_candidates = ((), ())
+            return _scanned_oauth_candidates
+        with open(agy_bin, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        _scanned_oauth_candidates = ((), ())
+        return _scanned_oauth_candidates
+    ids = tuple(sorted(set(
+        m.group(0).decode("ascii") for m in _OAUTH_CLIENT_ID_RE.finditer(data)
+    )))
+    secrets = tuple(sorted(set(
+        m.group(0).decode("ascii")
+        for m in _OAUTH_CLIENT_SECRET_RE.finditer(data)
+    )))
+    _scanned_oauth_candidates = (ids, secrets)
+    return _scanned_oauth_candidates
+
+
+def _exchange_refresh_token(refresh_token, client_id, client_secret, now_ts):
+    """Exchange a refresh token with Google OAuth.
+
+    Returns (access_token, exp_ts, invalid_grant).
+    """
+    try:
+        res = http_util.request_json(
+            OAUTH_TOKEN_URL,
+            form_body={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+            user_agent=CLOUD_UA,
+            timeout=CLOUD_TIMEOUT_S,
+        )
+    except urllib.error.HTTPError as exc:
+        body = ""
+        try:
+            body = exc.read().decode("utf-8", errors="ignore")
+        except Exception:  # noqa: BLE001
+            pass
+        if "invalid_grant" in body:
+            return None, None, True
+        return None, None, False
+    except Exception:  # noqa: BLE001
+        return None, None, False
+    if not isinstance(res, dict):
+        return None, None, False
+    access = str(res.get("access_token") or "").strip()
+    if not access:
+        return None, None, False
+    try:
+        expires_in = float(res.get("expires_in") or 3600)
+    except (TypeError, ValueError):
+        expires_in = 3600.0
+    return access, now_ts + expires_in, False
+
+
+def _refresh_oauth_token(refresh_token, now=None):
+    """Return a fresh access token for `refresh_token`, caching until expiry."""
+    if not refresh_token or refresh_token in _dead_refresh_tokens:
+        return None
+    now_ts = time.time() if now is None else float(now)
+    cached = _refreshed_tokens.get(refresh_token)
+    if cached and cached.get("exp_ts", 0) > now_ts + 60:
+        return cached["access_token"]
+
+    tried = set()
+    saved = _load_cached_oauth_client()
+    if saved:
+        tried.add(saved)
+        access, exp_ts, invalid_grant = _exchange_refresh_token(
+            refresh_token, saved[0], saved[1], now_ts)
+        if invalid_grant:
+            _dead_refresh_tokens.add(refresh_token)
+            return None
+        if access:
+            _refreshed_tokens[refresh_token] = {
+                "access_token": access, "exp_ts": exp_ts}
+            return access
+
+    ids, secrets = _scan_agy_oauth_candidates()
+    for cid in ids:
+        for csec in secrets:
+            pair = (cid, csec)
+            if pair in tried:
+                continue
+            tried.add(pair)
+            access, exp_ts, invalid_grant = _exchange_refresh_token(
+                refresh_token, cid, csec, now_ts)
+            if invalid_grant:
+                _dead_refresh_tokens.add(refresh_token)
+                return None
+            if access:
+                _save_cached_oauth_client(cid, csec)
+                _refreshed_tokens[refresh_token] = {
+                    "access_token": access, "exp_ts": exp_ts}
+                return access
+    return None
 
 
 def _peer_quota_snapshot(now=None):
@@ -1329,10 +1488,12 @@ def fetch_quota(force=False):
                 last_err = out["error"]
 
         # Local server wasn't running (or returned no buckets). Try any
-        # file-based `antigravity-oauth-token`, then legacy `state.vscdb`,
+        # file-based `antigravity-oauth-token` (fresh first, then refreshing
+        # expired tokens via their `refresh_token`), then legacy `state.vscdb`,
         # against daily-cloudcode-pa.googleapis.com.
+        tok_rows = _read_oauth_token_files(now=now, include_ps=True)
         seen_tokens = set()
-        for tok_row in _read_oauth_token_files(now=now, include_ps=True):
+        for tok_row in tok_rows:
             if tok_row.get("expired"):
                 continue
             token = tok_row["access_token"]
@@ -1340,6 +1501,21 @@ def fetch_quota(force=False):
                 continue
             seen_tokens.add(token)
             cloud_out = _fetch_cloud(token)
+            if cloud_out and cloud_out.get("ok"):
+                _cache["state_stamp"] = stamp
+                return cache_util.store(_cache, now, cloud_out, disk_name=DISK)
+
+        seen_refresh = set()
+        for tok_row in tok_rows:
+            rt = tok_row.get("refresh_token")
+            if not rt or rt in seen_refresh:
+                continue
+            seen_refresh.add(rt)
+            refreshed = _refresh_oauth_token(rt, now=now)
+            if not refreshed or refreshed in seen_tokens:
+                continue
+            seen_tokens.add(refreshed)
+            cloud_out = _fetch_cloud(refreshed)
             if cloud_out and cloud_out.get("ok"):
                 _cache["state_stamp"] = stamp
                 return cache_util.store(_cache, now, cloud_out, disk_name=DISK)

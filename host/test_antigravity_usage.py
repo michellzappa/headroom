@@ -879,6 +879,90 @@ class DetectionAndFetchTests(unittest.TestCase):
         self.assertEqual(row["pools"]["week"]["pct"], 42.0)
         self.assertEqual(row["pools"]["session"]["pct"], 15.0)
 
+    def test_fetch_refreshes_expired_oauth_token_when_closed(self):
+        antigravity_usage._refreshed_tokens.clear()
+        antigravity_usage._dead_refresh_tokens.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            cli_dir = Path(tmp) / "antigravity-cli"
+            cli_dir.mkdir()
+            (cli_dir / "antigravity-oauth-token").write_text(json.dumps({
+                "token": {
+                    "access_token": "ya29.expired",
+                    "refresh_token": "1//valid-refresh",
+                    "expiry": "2020-01-01T00:00:00Z",
+                }
+            }))
+            seen_tokens = []
+
+            def fake_cloud(token):
+                seen_tokens.append(token)
+                return {
+                    "ok": True,
+                    "plan": "Google AI Ultra 5x",
+                    "error": None,
+                    "week": {"pct": 12.0, "resets_in_s": 86400, "window_s": 604800},
+                    "session": {"pct": 4.0, "resets_in_s": 3600, "window_s": 18000},
+                    "third_party": None,
+                    "stale": False,
+                }
+
+            with patch.object(antigravity_usage, "HOME_DIRS", (str(cli_dir),)):
+                with patch.object(antigravity_usage, "_find_servers", return_value=[]):
+                    with patch.object(antigravity_usage, "_read_state_db_auth", return_value=None):
+                        with patch.object(
+                            antigravity_usage, "_refresh_oauth_token",
+                            return_value="ya29.fresh"
+                        ) as mock_refresh:
+                            with patch.object(
+                                antigravity_usage, "_fetch_cloud",
+                                side_effect=fake_cloud
+                            ):
+                                out = antigravity_usage.fetch_quota(force=True)
+
+            self.assertTrue(out["ok"])
+            self.assertFalse(out["stale"])
+            self.assertEqual(seen_tokens, ["ya29.fresh"])
+            mock_refresh.assert_called_once()
+
+    def test_refresh_oauth_token_caches_client_and_marks_invalid_grant_dead(self):
+        antigravity_usage._refreshed_tokens.clear()
+        antigravity_usage._dead_refresh_tokens.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            client_cache = str(Path(tmp) / "client.json")
+            calls = []
+
+            def fake_exchange(rt, cid, csec, now_ts):
+                calls.append((rt, cid, csec))
+                if rt == "1//dead":
+                    return None, None, True
+                if cid == "cid-good" and csec == "sec-good":
+                    return "ya29.new", now_ts + 3600, False
+                return None, None, False
+
+            with patch.object(antigravity_usage, "OAUTH_CLIENT_CACHE_PATH", client_cache):
+                with patch.object(
+                    antigravity_usage, "_scan_agy_oauth_candidates",
+                    return_value=(("cid-bad", "cid-good"), ("sec-good",)),
+                ):
+                    with patch.object(
+                        antigravity_usage, "_exchange_refresh_token",
+                        side_effect=fake_exchange,
+                    ):
+                        tok1 = antigravity_usage._refresh_oauth_token("1//ok", now=1000.0)
+                        # Second call within expiry uses in-memory cache (no new exchange).
+                        tok2 = antigravity_usage._refresh_oauth_token("1//ok", now=1100.0)
+                        # Dead token is tried once with cached client, then skipped.
+                        dead1 = antigravity_usage._refresh_oauth_token("1//dead", now=1200.0)
+                        dead2 = antigravity_usage._refresh_oauth_token("1//dead", now=1300.0)
+
+            self.assertEqual(tok1, "ya29.new")
+            self.assertEqual(tok2, "ya29.new")
+            self.assertIsNone(dead1)
+            self.assertIsNone(dead2)
+            self.assertEqual(len(calls), 3)
+            saved = json.loads(Path(client_cache).read_text())
+            self.assertEqual(saved, {"client_id": "cid-good", "client_secret": "sec-good"})
+
 
 if __name__ == "__main__":
     unittest.main()
