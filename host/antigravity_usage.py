@@ -81,7 +81,9 @@ _OAUTH_CLIENT_ID_RE = re.compile(
     rb"[0-9]{10,15}-[a-z0-9]{20,40}\.apps\.googleusercontent\.com"
 )
 _OAUTH_CLIENT_SECRET_RE = re.compile(rb"GOCSPX-[A-Za-z0-9_-]{28}")
-_MAX_BINARY_SCAN_BYTES = 256 * 1024 * 1024
+_MAX_BINARY_SCAN_BYTES = 1024 * 1024 * 1024
+_BINARY_SCAN_CHUNK_BYTES = 8 * 1024 * 1024
+_BINARY_SCAN_OVERLAP_BYTES = 256
 
 OAUTH_TOKEN_NAME = "antigravity-oauth-token"
 GO_KEYRING_B64_PREFIX = "go-keyring-base64:"
@@ -864,7 +866,11 @@ def _save_cached_oauth_client(client_id, client_secret):
 
 
 def _scan_agy_oauth_candidates():
-    """Extract embedded Google desktop OAuth client IDs/secrets from `agy`."""
+    """Extract embedded Google desktop OAuth client IDs/secrets from `agy`.
+
+    Streams the binary in 8 MB overlapping chunks so a 300+ MB Go binary
+    never blows memory or hits a low file-size cap.
+    """
     global _scanned_oauth_candidates
     if _scanned_oauth_candidates is not None:
         return _scanned_oauth_candidates
@@ -877,19 +883,24 @@ def _scan_agy_oauth_candidates():
         if size <= 0 or size > _MAX_BINARY_SCAN_BYTES:
             _scanned_oauth_candidates = ((), ())
             return _scanned_oauth_candidates
+        ids = set()
+        secrets = set()
+        tail = b""
         with open(agy_bin, "rb") as handle:
-            data = handle.read()
+            while True:
+                chunk = handle.read(_BINARY_SCAN_CHUNK_BYTES)
+                if not chunk:
+                    break
+                buf = tail + chunk
+                for m in _OAUTH_CLIENT_ID_RE.finditer(buf):
+                    ids.add(m.group(0).decode("ascii"))
+                for m in _OAUTH_CLIENT_SECRET_RE.finditer(buf):
+                    secrets.add(m.group(0).decode("ascii"))
+                tail = buf[-_BINARY_SCAN_OVERLAP_BYTES:]
     except OSError:
         _scanned_oauth_candidates = ((), ())
         return _scanned_oauth_candidates
-    ids = tuple(sorted(set(
-        m.group(0).decode("ascii") for m in _OAUTH_CLIENT_ID_RE.finditer(data)
-    )))
-    secrets = tuple(sorted(set(
-        m.group(0).decode("ascii")
-        for m in _OAUTH_CLIENT_SECRET_RE.finditer(data)
-    )))
-    _scanned_oauth_candidates = (ids, secrets)
+    _scanned_oauth_candidates = (tuple(sorted(ids)), tuple(sorted(secrets)))
     return _scanned_oauth_candidates
 
 

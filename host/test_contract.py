@@ -360,16 +360,22 @@ class DeviceViewContractTests(unittest.TestCase):
 class RollupContractTests(unittest.TestCase):
     def setUp(self):
         # Payload order follows the pinned provider order, which lives in
-        # ~/.headroom/sources.json. Run against a throwaway store so these
-        # assertions describe the code, not whatever this machine has pinned.
+        # ~/.headroom/sources.json. Run against a throwaway store and empty
+        # machine detection so these assertions describe the code, not whatever
+        # this machine (or a prior test in the suite) happened to have running.
         sources_config.reset_for_tests()
         self.tmp = tempfile.TemporaryDirectory()
         self.patcher = patch.object(
             sources_config, "STORE_PATH",
             os.path.join(self.tmp.name, "sources.json"))
+        self.detect_patcher = patch.object(
+            sources_config.detect_sources, "detected_map",
+            return_value={})
         self.patcher.start()
+        self.detect_patcher.start()
 
     def tearDown(self):
+        self.detect_patcher.stop()
         self.patcher.stop()
         self.tmp.cleanup()
         sources_config.reset_for_tests()
