@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.4.5",
-  "published": "2026-12-15T13:07:27Z",
-  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.5/Headroom-macOS.zip",
-  "sha256": "d4eb897d8753462b634ec0bf8dc0b3abc29c701178934834a2758fde83d038de",
-  "size": 4885595,
+  "version": "2.4.6",
+  "published": "2026-12-23T13:26:34Z",
+  "url": "https://github.com/michellzappa/headroom/releases/download/v2.4.6/Headroom-macOS.zip",
+  "sha256": "a1bc13199d7fd8221afb75987d54b5ce2ed5c6333362641a07f08a0f63d8532f",
+  "size": 4887745,
   "min_macos": "14.0",
-  "notes_md": "### Fixed\n\n- **Antigravity quota works when `agy` runs in a custom data directory.** Headroom now picks up `agy` OAuth tokens from ACP and custom `--gemini-dir` / `--app-data-dir` homes (including T3 Code sessions), so Antigravity stays fresh instead of going stale when the default CLI token expires."
+  "notes_md": "### Fixed\n\n- **Antigravity quota stays fresh when Antigravity and `agy` are closed.** Headroom now refreshes expired `antigravity-oauth-token` access tokens via their `refresh_token` instead of going stale with \"Antigravity is not running\" an hour after closing `agy`."
 }
