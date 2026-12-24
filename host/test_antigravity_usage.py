@@ -391,6 +391,13 @@ class DetectionAndFetchTests(unittest.TestCase):
         self._orig_cache = dict(antigravity_usage._cache)
         antigravity_usage._cache.clear()
         antigravity_usage._cache.update({"t": 0.0, "data": None, "err": None})
+        # A good fetch writes a last-good snapshot, and `signed_in()` reads it.
+        # Keep it out of HOME, or later tests see Antigravity as signed in.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p0 = patch.object(cache_util, "CACHE_DIR", tmp.name)
+        p0.start()
+        self.addCleanup(p0.stop)
         p1 = patch.object(antigravity_usage, "HOME_DIR_GLOBS", ())
         p2 = patch.object(antigravity_usage, "_find_agy_ps_home_dirs", return_value=[])
         p1.start()
